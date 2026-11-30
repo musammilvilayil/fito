@@ -7,13 +7,24 @@ suggestions that a trainer must approve.
 Built as one Next.js (TypeScript) app with a REST API (`/api/v1`) on
 PostgreSQL. Each gym's data is isolated by Postgres row-level security.
 
+## Product planning and specifications
+
+The agreed product direction is **FITO — Complete Fitness Ecosystem**:
+gyms, trainers, members, personal workout partners and verified business
+partners. The master specification defines the full target scope; it does
+not imply every listed feature is already implemented. See STATUS.md for
+verified implementation state.
+
 | Document | What's in it |
 |---|---|
-| [`docs/STATUS.md`](docs/STATUS.md) | What's built, integrations not yet connected, known limitations, decisions needed |
-| [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) | Database, hosting, environment variables, connecting your existing domain, backups |
-| [`docs/TESTING.md`](docs/TESTING.md) | Testing report: results, coverage, gaps |
-| [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | How the app is structured and secured |
-| [`docs/AUDIT.md`](docs/AUDIT.md) | Initial repository audit and plan |
+| [Complete Product Specification](docs/FITO_MASTER_PRODUCT_SPEC.md) | All agreed product modules, roles, workflows, AI, privacy, architecture and acceptance criteria |
+| [Design System and UX](docs/DESIGN_SYSTEM.md) | Premium visual direction, proposed tokens, navigation, component principles, screen states and accessibility |
+| [Delivery Roadmap](docs/ROADMAP.md) | Phased implementation sequence and release exit criteria |
+| [Implementation Status](docs/STATUS.md) | What's built, integrations not connected, limitations and decisions needed |
+| [Deployment](docs/DEPLOYMENT.md) | Database, hosting, environment variables, domain and backups |
+| [Testing](docs/TESTING.md) | Testing report, coverage and known gaps |
+| [Architecture](docs/ARCHITECTURE.md) | Application structure, tenancy, security and AI architecture |
+| [Initial Audit](docs/AUDIT.md) | Initial repository audit and technical decisions |
 
 ## Who uses what
 
@@ -28,7 +39,7 @@ PostgreSQL. Each gym's data is isolated by Postgres row-level security.
 * **AI assistant:** "Ask FITO" for members and an admin assistant for staff.
   It answers from the data the person's role can see, and changes nothing
   without their confirmation. It needs `ANTHROPIC_API_KEY` on the server; see
-  [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md#turning-on-ai-workout-drafts-and-the-assistant).
+  [Deployment — AI setup](docs/DEPLOYMENT.md#turning-on-ai-workout-drafts-and-the-assistant).
 
 ## Requirements
 
@@ -81,6 +92,6 @@ Open http://localhost:3000 and choose **Set up your gym**.
 ## Environment variables
 
 All variables are listed with comments in [`.env.example`](.env.example) and
-explained in [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md#environment-variables).
+explained in [Deployment](docs/DEPLOYMENT.md#environment-variables).
 The app works without `ANTHROPIC_API_KEY`: workout drafts then come from
 FITO's rule-based templates and are labelled as such.
