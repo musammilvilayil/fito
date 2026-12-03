@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  ArrowRightLeft,
   BarChart3,
   Check,
   BookOpen,
@@ -38,6 +39,7 @@ const ICONS: Record<NavKey, LucideIcon> = {
   attendance: ScanLine,
   payments: CreditCard,
   plans: ListChecks,
+  transfers: ArrowRightLeft,
   workouts: Dumbbell,
   exercises: BookOpen,
   equipment: Boxes,

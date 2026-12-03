@@ -132,6 +132,7 @@ export function GymSettingsForm({ initial, equipment }: { initial: GymSettingsIn
             <Input id="crowdCapacity" type="number" min={5} max={2000} {...reg("crowdCapacity")} />
           </Field>
           <Checkbox label="Let people find this gym in the FITO app and join it themselves" {...reg("allowMemberSignup")} />
+          <Checkbox label="Accept Gym Transfer requests from members of other FITO gyms" {...reg("acceptTransfers")} />
 
           <fieldset className="space-y-3 rounded-2xl bg-raised/70 p-4">
             <legend className="sr-only">Batches</legend>

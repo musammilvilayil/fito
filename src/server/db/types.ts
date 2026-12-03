@@ -678,6 +678,7 @@ export type GymTransferDoc = Timestamps & {
     planId: string | null;
     planName: string | null;
     startDate: ISODate | null;
+    chargeAdmission: boolean;
   } | null;
   consent: { categories: TransferDataCategory[]; version: string; at: Date } | null;
   newMemberId: string | null;

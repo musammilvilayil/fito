@@ -5,6 +5,7 @@ export type NavKey =
   | "assistant"
   | "members"
   | "plans"
+  | "transfers"
   | "payments"
   | "attendance"
   | "workouts"
@@ -24,6 +25,7 @@ const RULES: Rule[] = [
   { key: "attendance", label: "Attendance", href: "/attendance", section: "main", anyOf: ["attendance.record", "attendance.view"] },
   { key: "payments", label: "Payments", href: "/payments", section: "main", anyOf: ["payments.view"] },
   { key: "plans", label: "Plans", href: "/plans", section: "main", anyOf: ["plans.manage", "memberships.manage"] },
+  { key: "transfers", label: "Transfers", href: "/transfers", section: "main", anyOf: ["transfers.approve", "members.manage"] },
   { key: "workouts", label: "Workouts", href: "/workouts", section: "training", anyOf: ["workouts.manage"] },
   { key: "exercises", label: "Exercise library", href: "/exercises", section: "training", anyOf: ["workouts.manage"] },
   { key: "equipment", label: "Equipment", href: "/equipment", section: "training" },
@@ -32,7 +34,7 @@ const RULES: Rule[] = [
 ];
 
 /** Modules live in the app so far. Each phase adds its module here. */
-export const ENABLED_MODULES = new Set<NavKey>(["dashboard", "assistant", "members", "attendance", "payments", "plans", "workouts", "exercises", "equipment", "reports", "settings"]);
+export const ENABLED_MODULES = new Set<NavKey>(["dashboard", "assistant", "members", "attendance", "payments", "plans", "transfers", "workouts", "exercises", "equipment", "reports", "settings"]);
 
 export function navFor(permissions: ReadonlySet<Permission>): NavItem[] {
   return RULES.filter((r) => ENABLED_MODULES.has(r.key))

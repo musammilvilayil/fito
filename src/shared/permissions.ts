@@ -1,8 +1,8 @@
 /**
  * Role-based permissions. Roles are fixed for the MVP; the owner assigns a
  * role to each staff member. Tenant isolation is enforced separately by the
- * database (row-level security); these checks decide what a person may do
- * inside their own gym.
+ * data layer (src/server/db/scope.ts); these checks decide what a person may
+ * do inside their own gym.
  */
 export const STAFF_ROLES = ["owner", "manager", "trainer", "receptionist"] as const;
 export type StaffRole = (typeof STAFF_ROLES)[number];
@@ -29,6 +29,7 @@ export const PERMISSIONS = [
   "exercises.manage",
   "equipment.manage",
   "ai.generate",
+  "transfers.approve",
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
@@ -101,4 +102,5 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   "exercises.manage": "Add custom exercises",
   "equipment.manage": "Manage the gym's equipment list",
   "ai.generate": "Generate AI workout suggestions",
+  "transfers.approve": "Approve or decline gym transfers in and out",
 };

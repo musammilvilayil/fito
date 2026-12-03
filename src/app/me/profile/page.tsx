@@ -1,4 +1,4 @@
-import { Download, KeyRound } from "lucide-react";
+import { ArrowRightLeft, ChevronRight, Download, KeyRound } from "lucide-react";
 import { BATCH_LABELS, batchHoursLabel, batchHoursOf } from "@/shared/batches";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -142,9 +142,16 @@ export default async function MemberProfilePage() {
         )}
       </Card>
 
-      <Link href="/account" className="flex items-center gap-2 glass rounded-[var(--radius-card)] border px-5 py-4 text-sm font-medium hover:border-line-strong">
-        <KeyRound className="size-4 text-ink-subtle" /> Change password
-      </Link>
+      <div className="space-y-2">
+        <Link href="/me/profile/transfer" className="flex items-center gap-2 glass rounded-[var(--radius-card)] border px-5 py-4 text-sm font-medium hover:border-line-strong">
+          <ArrowRightLeft className="size-4 text-ink-subtle" /> <span className="flex-1">Move to another gym</span>
+          <ChevronRight className="size-4 text-ink-subtle" />
+        </Link>
+        <Link href="/account" className="flex items-center gap-2 glass rounded-[var(--radius-card)] border px-5 py-4 text-sm font-medium hover:border-line-strong">
+          <KeyRound className="size-4 text-ink-subtle" /> <span className="flex-1">Change password</span>
+          <ChevronRight className="size-4 text-ink-subtle" />
+        </Link>
+      </div>
     </div>
   );
 }

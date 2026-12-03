@@ -12,7 +12,7 @@ import { cn } from "@/lib/cn";
 
 type Gym = { id: string; name: string; city: string | null; state: string; joined: boolean };
 
-export function GymFinder({ backHref }: { backHref: string | null }) {
+export function GymFinder({ backHref, memberOf }: { backHref: string | null; memberOf: string | null }) {
   const router = useRouter();
   const [q, setQ] = useState("");
   const [gyms, setGyms] = useState<Gym[] | null>(null);
@@ -44,7 +44,7 @@ export function GymFinder({ backHref }: { backHref: string | null }) {
     setJoining(g.id);
     try {
       await api("/gyms/join", { body: { gymId: g.id } });
-      toast.success(g.joined ? `Switched to ${g.name}` : `You've joined ${g.name}`);
+      toast.success(g.joined ? `Opened ${g.name}` : `You've joined ${g.name}`);
       router.replace("/go");
       router.refresh();
     } catch (err) {
@@ -59,6 +59,15 @@ export function GymFinder({ backHref }: { backHref: string | null }) {
         <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-subtle" />
         <Input aria-label="Search gyms" className="pl-9" placeholder="Gym name or city" value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
       </div>
+      {memberOf && (
+        <p className="rounded-xl border border-line px-3.5 py-2.5 text-[13px] text-ink-muted">
+          You&apos;re a member of {memberOf}. Your account belongs to one gym at a time, so to move,{" "}
+          <Link href="/me/profile/transfer" className="font-medium text-lime underline-offset-2 hover:underline">
+            request a Gym Transfer
+          </Link>
+          .
+        </p>
+      )}
       {error && <p className="text-sm text-danger">{error}</p>}
       {gyms === null ? (
         <div className="grid place-items-center py-8">
@@ -80,15 +89,23 @@ export function GymFinder({ backHref }: { backHref: string | null }) {
                   <MapPin className="size-3" /> {[g.city, g.state].filter(Boolean).join(", ")}
                 </span>
               </span>
-              <Button size="sm" variant={g.joined ? "secondary" : "primary"} loading={joining === g.id} disabled={joining !== null} onClick={() => void join(g)} aria-label={`${g.joined ? "Open" : "Join"} ${g.name}`}>
-                {g.joined ? (
-                  <>
-                    <Check /> Open
-                  </>
-                ) : (
-                  "Join"
-                )}
-              </Button>
+              {memberOf && !g.joined ? (
+                <Button size="sm" variant="secondary" asChild>
+                  <Link href="/me/profile/transfer" aria-label={`Transfer to ${g.name}`}>
+                    Transfer
+                  </Link>
+                </Button>
+              ) : (
+                <Button size="sm" variant={g.joined ? "secondary" : "primary"} loading={joining === g.id} disabled={joining !== null} onClick={() => void join(g)} aria-label={`${g.joined ? "Open" : "Join"} ${g.name}`}>
+                  {g.joined ? (
+                    <>
+                      <Check /> Open
+                    </>
+                  ) : (
+                    "Join"
+                  )}
+                </Button>
+              )}
             </li>
           ))}
         </ul>

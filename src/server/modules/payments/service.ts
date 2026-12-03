@@ -256,7 +256,8 @@ export async function paymentSummary(tx: Tx, ctx: GymContext) {
 type DueRow = { memberId: string; due: number; oldest: ISODate };
 
 /** Outstanding amount per member across active memberships. */
-async function duesByMember(tx: Tx, memberId?: string): Promise<DueRow[]> {
+/** Outstanding amounts per member in the scoped gym (optionally one member). */
+export async function duesByMember(tx: Tx, memberId?: string): Promise<DueRow[]> {
   const memberships = await tx.memberships
     .find({ state: "active", totalPaise: { $gt: 0 }, ...(memberId ? { memberId } : {}) }, { projection: { memberId: 1, totalPaise: 1, startDate: 1 } })
     .toArray();

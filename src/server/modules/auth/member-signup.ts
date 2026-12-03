@@ -71,6 +71,11 @@ export async function searchJoinableGyms(session: SessionInfo, query: string | u
   });
 }
 
+/** The gym this account is a member of, if any (members move gyms through Gym Transfer). */
+export async function memberGymOf(session: SessionInfo) {
+  return withScope({ userId: session.user.id }, (tx) => currentMemberGym(tx, session.user.id));
+}
+
 /**
  * Puts the person on a gym's register as a member (no membership yet; the
  * front desk sells one) and makes it their active gym.
