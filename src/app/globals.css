@@ -1,38 +1,48 @@
 @import "tailwindcss";
 
 /*
- * FITO design tokens. Dark charcoal foundation (from the logo background),
- * white type, electric lime accent (#B4FC00, sampled from the logo mark).
- * Lime is only ever used on dark surfaces or as a fill behind dark text:
- * lime on white has a 1.25:1 contrast ratio and is unreadable.
+ * FITO design tokens: light glass on a soft colour field, kept minimal.
+ * The page sits on a near-white base with blurred mint, sky and peach
+ * light behind it; cards and navigation are frosted, translucent glass
+ * with hairline white edges instead of borders and dividers. Primary green
+ * (#10735c) carries actions and links; coral (#e8664a) is a decorative
+ * second accent for icons and chart highlights only (too light for text).
+ * Text colours keep at least 4.5:1 contrast on white and on the gradient.
+ *
+ * The primary colour keeps the token name "lime" (from the original dark
+ * theme) so every component picks up the new palette unchanged.
  */
 @theme {
-  --color-canvas: #14171b;
-  --color-surface: #1b1f24;
-  --color-raised: #23282e;
-  --color-overlay: #2b3138;
-  --color-line: #2e343c;
-  --color-line-strong: #3c444e;
+  --color-canvas: #f2f6f4;
+  --color-surface: rgb(255 255 255 / 0.6);
+  --color-panel: #ffffff;
+  --color-raised: rgb(236 243 240 / 0.85);
+  --color-overlay: #e7eeea;
+  --color-line: rgb(29 56 50 / 0.08);
+  --color-line-strong: rgb(29 56 50 / 0.18);
 
-  --color-ink: #f3f5f7;
-  --color-ink-muted: #a7b0bb;
-  --color-ink-subtle: #77818d;
+  --color-ink: #1d2a2c;
+  --color-ink-muted: #495758;
+  --color-ink-subtle: #576465;
 
-  --color-lime: #b4fc00;
-  --color-lime-hover: #c6ff3d;
-  --color-lime-ink: #10140a;
-  --color-lime-soft: rgb(180 252 0 / 0.12);
+  --color-lime: #10735c;
+  --color-lime-hover: #0d6150;
+  --color-lime-ink: #ffffff;
+  --color-lime-soft: rgb(31 157 122 / 0.12);
+  --color-mint: #1f9d7a;
+  --color-coral: #e8664a;
+  --color-coral-soft: rgb(232 102 74 / 0.12);
 
-  --color-teal: #2dd4bf;
-  --color-success: #34d399;
-  --color-warning: #fbbf24;
-  --color-danger: #f87171;
-  --color-info: #60a5fa;
+  --color-teal: #0e7490;
+  --color-success: #0d7149;
+  --color-warning: #a14a06;
+  --color-danger: #c0352a;
+  --color-info: #2357d6;
 
   --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, monospace;
 
-  --radius-card: 14px;
+  --radius-card: 24px;
 
   --animate-fade-in: fade-in 180ms ease-out;
   --animate-rise: rise 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -51,27 +61,35 @@
   html {
     /* Keep scrolled-to elements clear of the sticky mobile header. */
     scroll-padding-top: 72px;
-    color-scheme: dark;
+    color-scheme: light;
     background: var(--color-canvas);
     color: var(--color-ink);
     -webkit-tap-highlight-color: transparent;
   }
   body {
+    /* Blurred colour light behind the glass: mint top-left, sky top-right,
+       peach bottom-right, lavender bottom-left, on a near-white base. */
+    background:
+      radial-gradient(42vmax 36vmax at 4% 2%, rgb(150 222 196 / 0.55), transparent 70%),
+      radial-gradient(38vmax 32vmax at 98% 6%, rgb(186 212 250 / 0.5), transparent 70%),
+      radial-gradient(44vmax 38vmax at 100% 100%, rgb(252 205 180 / 0.55), transparent 70%),
+      radial-gradient(36vmax 30vmax at 0% 100%, rgb(222 210 248 / 0.45), transparent 70%),
+      #f4f7f5;
+    background-attachment: fixed;
     font-family: var(--font-sans);
     font-feature-settings: "ss01", "cv11";
     min-height: 100dvh;
     -webkit-font-smoothing: antialiased;
   }
   ::selection {
-    background: var(--color-lime);
-    color: var(--color-lime-ink);
+    background: rgb(31 157 122 / 0.25);
+    color: var(--color-ink);
   }
   :focus-visible {
     outline: 2px solid var(--color-lime);
     outline-offset: 2px;
   }
   input[type="date"]::-webkit-calendar-picker-indicator {
-    filter: invert(0.8);
     cursor: pointer;
   }
   @media (prefers-reduced-motion: reduce) {
@@ -84,6 +102,34 @@
 
 @utility tabular {
   font-variant-numeric: tabular-nums;
+}
+
+/* Frosted-glass surface: translucent white, hairline white edge, soft lift. */
+@utility glass {
+  background-color: var(--color-surface);
+  backdrop-filter: blur(24px) saturate(1.6);
+  -webkit-backdrop-filter: blur(24px) saturate(1.6);
+  border-color: rgb(255 255 255 / 0.7);
+  box-shadow:
+    0 1px 0 rgb(255 255 255 / 0.9) inset,
+    0 1px 2px rgb(29 56 50 / 0.04),
+    0 18px 40px -24px rgb(29 70 60 / 0.3);
+}
+
+/* Denser glass for things that float over content (menus, dialogs, drawers). */
+@utility glass-strong {
+  background-color: rgb(255 255 255 / 0.86);
+  backdrop-filter: blur(28px) saturate(1.6);
+  -webkit-backdrop-filter: blur(28px) saturate(1.6);
+  border-color: rgb(255 255 255 / 0.85);
+  box-shadow:
+    0 1px 0 rgb(255 255 255 / 0.9) inset,
+    0 24px 60px -24px rgb(29 70 60 / 0.4);
+}
+
+/* Minimal cards: no divider under a card's title; the body just sits closer. */
+[data-slot="card-header"] + [data-slot="card-body"] {
+  padding-top: 0.25rem;
 }
 
 /* Printable documents (receipts) use a light theme. */

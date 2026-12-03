@@ -1,6 +1,6 @@
 "use client";
 
-import { Bell, Check, Dumbbell, Home, KeyRound, LineChart, LogOut, Sparkles, UserRound, type LucideIcon } from "lucide-react";
+import { Bell, Building2, Check, Dumbbell, Home, KeyRound, LineChart, LogOut, Sparkles, UserRound, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import type { ReactNode } from "react";
@@ -10,6 +10,7 @@ import { Avatar } from "@/components/ui/page";
 import { Menu, MenuItem, MenuLabel, MenuSeparator } from "@/components/ui/menu";
 import { api, errorMessage } from "@/lib/api";
 import { cn } from "@/lib/cn";
+import { DemoBadge } from "./staff-shell";
 
 const TABS: { href: string; label: string; icon: LucideIcon; exact?: boolean }[] = [
   { href: "/me", label: "Home", icon: Home, exact: true },
@@ -22,6 +23,7 @@ const TABS: { href: string; label: string; icon: LucideIcon; exact?: boolean }[]
 export type MemberShellGym = { gymId: string; gymName: string; roleLabel: string };
 
 export function MemberShell({
+  demo = false,
   gymName,
   gymId,
   userName,
@@ -34,6 +36,7 @@ export function MemberShell({
   userName: string;
   unread: number;
   gyms: MemberShellGym[];
+  demo?: boolean;
   children: ReactNode;
 }) {
   const pathname = usePathname();
@@ -57,15 +60,16 @@ export function MemberShell({
   }
 
   return (
-    <div className="min-h-dvh pb-[calc(76px+env(safe-area-inset-bottom))] md:pb-10">
-      <header className="sticky top-0 z-30 border-b border-line bg-canvas/85 backdrop-blur">
+    <div className="min-h-dvh pb-[calc(96px+env(safe-area-inset-bottom))] md:pb-10">
+      <header className="sticky top-0 z-30 border-b border-white/60 bg-white/50 backdrop-blur-xl">
         <div className="mx-auto flex h-14 max-w-3xl items-center gap-3 px-4">
           <Logo href="/me" size="sm" />
           <span className="min-w-0 flex-1 truncate border-l border-line pl-3 text-[13px] text-ink-muted">{gymName}</span>
+          {demo && <DemoBadge />}
           <Link
             href="/me#updates"
             aria-label={unread ? `Updates (${unread} unread)` : "Updates"}
-            className="relative grid size-9 place-items-center rounded-lg text-ink-muted hover:bg-raised hover:text-ink"
+            className="relative grid size-9 place-items-center rounded-full text-ink-muted hover:bg-white hover:text-ink"
           >
             <Bell className="size-[18px]" />
             {unread > 0 && (
@@ -83,6 +87,7 @@ export function MemberShell({
             }
           >
             <MenuLabel>{userName}</MenuLabel>
+            {gyms.length > 1 && <MenuLabel>Switch gym</MenuLabel>}
             {gyms.length > 1 &&
               gyms.map((g) => (
                 <MenuItem key={g.gymId} onSelect={() => g.gymId !== gymId && void switchGym(g.gymId)}>
@@ -91,7 +96,10 @@ export function MemberShell({
                   {g.gymId === gymId && <Check className="text-lime" />}
                 </MenuItem>
               ))}
-            {gyms.length > 1 && <MenuSeparator />}
+            <MenuItem onSelect={() => router.push("/join")}>
+              <Building2 /> Join another gym
+            </MenuItem>
+            <MenuSeparator />
             <MenuItem onSelect={() => router.push("/account")}>
               <KeyRound /> Account &amp; password
             </MenuItem>
@@ -101,19 +109,18 @@ export function MemberShell({
             </MenuItem>
           </Menu>
         </div>
-        <nav aria-label="Member" className="mx-auto hidden max-w-3xl gap-1 px-3 md:flex">
+        <nav aria-label="Member" className="mx-auto hidden max-w-3xl gap-1 px-4 pb-2.5 md:flex">
           {TABS.map((t) => (
             <Link
               key={t.href}
               href={t.href}
               aria-current={isActive(t) ? "page" : undefined}
               className={cn(
-                "relative px-3.5 pb-3 pt-1 text-[13.5px] font-medium transition-colors",
-                isActive(t) ? "text-ink" : "text-ink-muted hover:text-ink",
+                "rounded-full px-4 py-1.5 text-[13.5px] font-medium transition-colors",
+                isActive(t) ? "bg-white text-ink shadow-[0_1px_2px_rgb(29_56_50/0.08),0_4px_12px_-6px_rgb(29_70_60/0.3)]" : "text-ink-muted hover:bg-white/50 hover:text-ink",
               )}
             >
               {t.label}
-              {isActive(t) && <span className="absolute inset-x-2 -bottom-px h-[2px] rounded-full bg-lime" aria-hidden />}
             </Link>
           ))}
         </nav>
@@ -123,9 +130,9 @@ export function MemberShell({
 
       <nav
         aria-label="Member tabs"
-        className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
+        className="glass-strong fixed inset-x-3 bottom-[calc(10px+env(safe-area-inset-bottom))] z-30 rounded-[26px] border md:hidden"
       >
-        <ul className="mx-auto grid max-w-md grid-cols-5">
+        <ul className="mx-auto grid max-w-md grid-cols-5 p-1.5">
           {TABS.map((t) => {
             const active = isActive(t);
             return (
@@ -133,9 +140,12 @@ export function MemberShell({
                 <Link
                   href={t.href}
                   aria-current={active ? "page" : undefined}
-                  className={cn("flex h-[60px] flex-col items-center justify-center gap-1 text-[11px] font-medium", active ? "text-ink" : "text-ink-subtle")}
+                  className={cn(
+                    "flex h-[54px] flex-col items-center justify-center gap-0.5 rounded-[20px] text-[11px] font-medium transition-colors",
+                    active ? "bg-lime-soft text-lime" : "text-ink-subtle",
+                  )}
                 >
-                  <t.icon className={cn("size-5", active && "text-lime")} aria-hidden />
+                  <t.icon className="size-5" aria-hidden />
                   {t.label}
                 </Link>
               </li>
