@@ -2,7 +2,7 @@
 
 import { Search, X } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { cn } from "@/lib/cn";
 
 /** Search box that updates `?q=` in the URL (debounced) so results are server-rendered and shareable. */
@@ -12,13 +12,10 @@ export function SearchInput({ placeholder, className }: { placeholder: string; c
   const params = useSearchParams();
   const [value, setValue] = useState(params.get("q") ?? "");
   const [pending, startTransition] = useTransition();
-  const first = useRef(true);
-
   useEffect(() => {
-    if (first.current) {
-      first.current = false;
-      return;
-    }
+    // Only touch the URL when the text differs from it (also keeps Strict Mode's
+    // double effect run from replacing the URL and cancelling a navigation).
+    if (value.trim() === (params.get("q") ?? "")) return;
     const t = setTimeout(() => {
       const next = new URLSearchParams(params.toString());
       if (value.trim()) next.set("q", value.trim());

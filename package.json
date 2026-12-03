@@ -14,6 +14,7 @@
     "lint": "eslint .",
     "db:migrate": "tsx scripts/migrate.ts",
     "db:seed-exercises": "tsx scripts/seed-exercises.ts",
+    "platform:admin": "tsx scripts/platform-admin.ts",
     "db:setup-local": "tsx scripts/setup-local.ts",
     "test": "vitest run",
     "test:watch": "vitest",

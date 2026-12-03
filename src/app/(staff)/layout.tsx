@@ -1,10 +1,11 @@
 import { navFor } from "@/components/shell/nav";
 import { StaffShell } from "@/components/shell/staff-shell";
 import { ROLE_LABELS } from "@/shared/permissions";
-import { requireStaffContext } from "@/server/auth/page";
+import { getWorkspaces, requireStaffContext } from "@/server/auth/page";
 
 export default async function StaffLayout({ children }: { children: React.ReactNode }) {
   const ctx = await requireStaffContext();
+  const workspaces = await getWorkspaces();
   return (
     <StaffShell
       demo={ctx.gym.settings.demo === true}
@@ -13,6 +14,7 @@ export default async function StaffLayout({ children }: { children: React.ReactN
       gymId={ctx.gym.id}
       roleLabel={ROLE_LABELS[ctx.role]}
       userName={ctx.user.fullName}
+      workspaces={{ ...workspaces, gym: true }}
       gyms={ctx.memberships.map((m) => ({ gymId: m.gymId, gymName: m.gymName, roleLabel: ROLE_LABELS[m.role] }))}
     >
       {children}

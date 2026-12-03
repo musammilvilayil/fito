@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRightLeft, Bell, Check, Dumbbell, HeartHandshake, Home, KeyRound, Users2, LineChart, LogOut, Sparkles, UserRound, type LucideIcon } from "lucide-react";
+import { ArrowRightLeft, Bell, Check, Compass, Dumbbell, HeartHandshake, Home, KeyRound, Users2, LineChart, LogOut, Sparkles, UserRound, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import type { ReactNode } from "react";
@@ -11,13 +11,13 @@ import { Menu, MenuItem, MenuLabel, MenuSeparator } from "@/components/ui/menu";
 import { api, errorMessage } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { DemoBadge } from "./staff-shell";
+import { WorkspaceMenuItems, type Workspaces } from "./workspace-switch";
 
 const TABS: { href: string; label: string; icon: LucideIcon; exact?: boolean }[] = [
   { href: "/me", label: "Home", icon: Home, exact: true },
   { href: "/me/workouts", label: "Workout", icon: Dumbbell },
+  { href: "/me/discover", label: "Discover", icon: Compass },
   { href: "/me/partners", label: "Partners", icon: HeartHandshake },
-  { href: "/me/progress", label: "Progress", icon: LineChart },
-  { href: "/me/assistant", label: "Ask", icon: Sparkles },
   { href: "/me/profile", label: "Profile", icon: UserRound },
 ];
 
@@ -30,8 +30,12 @@ export function MemberShell({
   userName,
   unread,
   gyms,
+  workspaces,
+  askAvailable,
   children,
 }: {
+  workspaces: Workspaces;
+  askAvailable: boolean;
   gymName: string;
   gymId: string;
   userName: string;
@@ -68,6 +72,16 @@ export function MemberShell({
           <Logo href="/me" size="sm" />
           <span className="min-w-0 flex-1 truncate border-l border-line pl-3 text-[13px] text-ink-muted">{gymName}</span>
           {demo && <DemoBadge />}
+          {askAvailable && (
+            <Link
+              href="/me/assistant"
+              aria-label="Ask FITO"
+              aria-current={pathname.startsWith("/me/assistant") ? "page" : undefined}
+              className="grid size-9 place-items-center rounded-full text-ink-muted hover:bg-raised hover:text-ink aria-[current=page]:text-lime"
+            >
+              <Sparkles className="size-[18px]" />
+            </Link>
+          )}
           <Link
             href="/me#updates"
             aria-label={unread ? `Updates (${unread} unread)` : "Updates"}
@@ -98,9 +112,13 @@ export function MemberShell({
                   {g.gymId === gymId && <Check className="text-lime" />}
                 </MenuItem>
               ))}
+            <MenuItem onSelect={() => router.push("/me/progress")}>
+              <LineChart /> Progress
+            </MenuItem>
             <MenuItem onSelect={() => router.push("/me/profile/transfer")}>
               <ArrowRightLeft /> Move to another gym
             </MenuItem>
+            <WorkspaceMenuItems current="gym" workspaces={workspaces} />
             <MenuSeparator />
             <MenuItem onSelect={() => router.push("/account")}>
               <KeyRound /> Account &amp; security
@@ -137,7 +155,7 @@ export function MemberShell({
         aria-label="Member tabs"
         className="glass-strong fixed inset-x-3 bottom-[calc(10px+env(safe-area-inset-bottom))] z-30 rounded-[26px] border md:hidden"
       >
-        <ul className="mx-auto grid max-w-md grid-cols-6 p-1.5">
+        <ul className="mx-auto grid max-w-md grid-cols-5 p-1.5">
           {TABS.map((t) => {
             const active = isActive(t);
             return (

@@ -744,6 +744,8 @@ export type PartnerEnquiryDoc = Timestamps & {
   preferredTime: string | null;
   /** The member explicitly agreed to share the health notes typed into this enquiry. */
   healthConsent: boolean;
+  /** Stored only with healthConsent. */
+  healthNotes?: string | null;
   status: "new" | "responded" | "booked" | "closed" | "cancelled";
   thread: { from: "member" | "partner"; text: string; at: Date }[];
 };

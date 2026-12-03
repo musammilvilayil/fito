@@ -32,6 +32,7 @@ import { Menu, MenuItem, MenuLabel, MenuSeparator } from "@/components/ui/menu";
 import { api, errorMessage } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import type { NavItem, NavKey } from "./nav";
+import { WorkspaceMenuItems, type Workspaces } from "./workspace-switch";
 
 const ICONS: Record<NavKey, LucideIcon> = {
   dashboard: LayoutDashboard,
@@ -72,8 +73,10 @@ export function StaffShell({
   roleLabel,
   userName,
   gyms,
+  workspaces,
   children,
 }: {
+  workspaces: Workspaces;
   nav: NavItem[];
   gymName: string;
   gymId: string;
@@ -94,6 +97,7 @@ export function StaffShell({
       roleLabel={roleLabel}
       userName={userName}
       gyms={gyms}
+      workspaces={workspaces}
       onNavigate={() => setMobileOpen(false)}
     />
   );
@@ -146,8 +150,10 @@ function SidebarContent({
   roleLabel,
   userName,
   gyms,
+  workspaces,
   onNavigate,
 }: {
+  workspaces: Workspaces;
   nav: NavItem[];
   gymName: string;
   gymId: string;
@@ -271,6 +277,7 @@ function SidebarContent({
           <MenuItem onSelect={() => router.push("/accounts")}>
             <Users2 /> Switch account
           </MenuItem>
+          <WorkspaceMenuItems current="gym" workspaces={workspaces} />
           <MenuSeparator />
           <MenuItem onSelect={() => void signOut()} danger>
             <LogOut /> Sign out

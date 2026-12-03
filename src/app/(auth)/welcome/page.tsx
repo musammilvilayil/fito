@@ -22,6 +22,9 @@ export default async function WelcomePage() {
         <Link href="/join" className="flex h-12 w-full items-center justify-center rounded-xl bg-lime text-[15px] font-medium text-lime-ink hover:bg-lime-hover">
           Find your gym
         </Link>
+        <Link href="/partner" className="flex h-12 w-full items-center justify-center rounded-xl border border-line text-[15px] font-medium text-ink hover:bg-raised">
+          I run a fitness business
+        </Link>
         <SignOutButton />
       </div>
     </AuthCard>
