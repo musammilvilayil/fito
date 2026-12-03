@@ -3,6 +3,7 @@
 import {
   ArrowRightLeft,
   BarChart3,
+  Megaphone,
   Check,
   BookOpen,
   ChevronsUpDown,
@@ -42,6 +43,7 @@ const ICONS: Record<NavKey, LucideIcon> = {
   payments: CreditCard,
   plans: ListChecks,
   transfers: ArrowRightLeft,
+  announcements: Megaphone,
   workouts: Dumbbell,
   exercises: BookOpen,
   equipment: Boxes,

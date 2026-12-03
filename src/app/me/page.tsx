@@ -23,6 +23,8 @@ import { gymToday } from "@/server/modules/members/service";
 import { memberHome } from "@/server/modules/portal/service";
 import { CheckInQr } from "./check-in-qr";
 import { Updates } from "./updates";
+import { AnnouncementList } from "@/components/announcements/announcement-list";
+import { listAnnouncements } from "@/server/modules/announcements/service";
 
 export const metadata: Metadata = { title: "Home" };
 
@@ -30,7 +32,7 @@ const DAY_LETTERS = ["M", "T", "W", "T", "F", "S", "S"];
 
 export default async function MemberHomePage() {
   const ctx = await requireMemberContext();
-  const [home, crowd] = await inGym(ctx, (tx) => sequential(() => memberHome(tx, ctx), () => gymCrowd(tx, ctx)));
+  const [home, crowd, announcements] = await inGym(ctx, (tx) => sequential(() => memberHome(tx, ctx), () => gymCrowd(tx, ctx), () => listAnnouncements(tx, ctx)));
   const today = gymToday(ctx);
   const { member, attendance, plan, logs } = home;
   const current = member.current;
@@ -70,6 +72,19 @@ export default async function MemberHomePage() {
         <h1 className="text-[24px] font-semibold tracking-tight">Hi, {firstName} 👋</h1>
         <p className="text-sm text-ink-muted">{doneToday ? "Great work today. Rest well!" : "Ready to crush your goals?"}</p>
       </div>
+
+      {announcements.length > 0 && (
+        <Card>
+          <CardHeader title="From your gym" />
+          <div className="border-t border-line">
+            <AnnouncementList
+              compact
+              canManage={false}
+              items={announcements.slice(0, 3).map((a) => ({ id: a.id, title: a.title, body: a.body, audience: a.audience, pinned: a.pinned, createdByName: a.createdByName, createdAt: a.createdAt.toISOString(), expiresAt: a.expiresAt?.toISOString() ?? null }))}
+            />
+          </div>
+        </Card>
+      )}
 
       <CrowdCard initial={crowd} timezone={ctx.gym.timezone} batch={member.batch === "any" ? null : `${BATCH_LABELS[member.batch]} · ${batchHoursLabel(member.batch, crowd.batches)}`} />
 

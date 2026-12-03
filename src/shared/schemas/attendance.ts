@@ -25,3 +25,19 @@ export type CheckInInput = z.input<typeof checkInSchema>;
 export const attendanceDayQuery = z.object({ date: isoDate.optional() });
 
 export const rangeQuery = z.object({ from: isoDate.optional(), to: isoDate.optional() });
+
+const clock = z
+  .string()
+  .regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use HH:MM")
+  .optional()
+  .nullable()
+  .transform((v) => v || null);
+
+/** Staff fix a visit's times (forgotten check-out, wrong scan). The reason is audited. */
+export const attendanceCorrectionSchema = z
+  .object({
+    checkInTime: clock,
+    checkOutTime: clock,
+    reason: z.string().trim().min(5, "Say why (at least 5 characters)").max(200),
+  })
+  .refine((v) => v.checkInTime || v.checkOutTime, { message: "Change the check-in or check-out time", path: ["checkOutTime"] });

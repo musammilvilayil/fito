@@ -10,6 +10,9 @@ import { getSession, homePathFor } from "@/server/auth/page";
 import { listSessions } from "@/server/auth/session";
 import { ChangePasswordForm } from "./change-password-form";
 import { DeviceSecurity } from "./device-security";
+import { NotificationSettings } from "./notification-settings";
+import { withScope } from "@/server/db/scope";
+import { getNotificationPrefs } from "@/server/modules/notifications/service";
 
 export const metadata: Metadata = { title: "Account & security" };
 
@@ -17,7 +20,11 @@ export default async function AccountPage() {
   const session = await getSession();
   if (!session) redirect("/login");
   const home = await homePathFor();
-  const [locked, devices] = await Promise.all([hasSwitchPin(session), listSessions(session)]);
+  const [locked, devices, prefs] = await Promise.all([
+    hasSwitchPin(session),
+    listSessions(session),
+    withScope({ userId: session.user.id }, (tx) => getNotificationPrefs(tx, session.user.id)),
+  ]);
   return (
     <div className="mx-auto max-w-xl px-4 py-6 sm:py-10">
       <div className="mb-8 flex items-center justify-between">
@@ -36,6 +43,7 @@ export default async function AccountPage() {
           <p className="pt-2 text-[12.5px] text-ink-subtle">To change these details, ask your gym owner or front desk.</p>
         </CardBody>
       </Card>
+      <NotificationSettings initial={prefs} />
       <DeviceSecurity
         locked={locked}
         devices={devices.map((d) => ({ ...d, createdAt: d.createdAt.toISOString(), lastSeenAt: d.lastSeenAt.toISOString() }))}

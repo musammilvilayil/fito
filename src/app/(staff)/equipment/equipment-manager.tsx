@@ -1,6 +1,6 @@
 "use client";
 
-import { Minus, PackageOpen, Plus, Search, Trash2, X } from "lucide-react";
+import { Minus, PackageOpen, Plus, Search, Settings2, Trash2, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -12,8 +12,9 @@ import { api, errorMessage } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { EQUIPMENT_CATALOG, EQUIPMENT_GROUPS, type CatalogItem } from "@/shared/equipment-catalog";
 import { EQUIPMENT_OPTIONS } from "@/shared/schemas/gym";
+import { CareBadge, CareDialog, type CareInfo } from "./equipment-care";
 
-export type EquipmentItem = { id: string; catalogKey: string | null; name: string; group: string; category: string; quantity: number; notes: string | null };
+export type EquipmentItem = CareInfo & { catalogKey: string | null; group: string; category: string; quantity: number; notes: string | null };
 
 const groupOrder = new Map<string, number>(EQUIPMENT_GROUPS.map((g, i) => [g, i]));
 const sortItems = (items: EquipmentItem[]) =>
@@ -24,9 +25,16 @@ const norm = (s: string) =>
     .replace(/[^a-z0-9]+/g, " ")
     .trim();
 
-export function EquipmentManager({ initial, canManage }: { initial: EquipmentItem[]; canManage: boolean }) {
+export function EquipmentManager({ initial, canManage, today }: { initial: EquipmentItem[]; canManage: boolean; today: string }) {
   const router = useRouter();
   const [items, setItems] = useState(() => sortItems(initial));
+  const [caring, setCaring] = useState<EquipmentItem | null>(null);
+  // Server refreshes (status changes) replace local rows.
+  const [seen, setSeen] = useState(initial);
+  if (seen !== initial) {
+    setSeen(initial);
+    setItems(sortItems(initial));
+  }
   const [filter, setFilter] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
 
@@ -107,7 +115,10 @@ export function EquipmentManager({ initial, canManage }: { initial: EquipmentIte
                   {g.items.map((item) => (
                     <li key={item.id} className="flex items-center gap-3 rounded-xl py-1.5" data-testid="equipment-row">
                       <div className="min-w-0 flex-1">
-                        <div className="truncate text-[14px] font-medium">{item.name}</div>
+                        <div className="flex items-center gap-2">
+                          <span className="truncate text-[14px] font-medium">{item.name}</span>
+                          <CareBadge item={item} today={today} />
+                        </div>
                         <div className="truncate text-[12px] capitalize text-ink-subtle">
                           {item.category === "other" ? "Not used in workout plans" : item.category}
                         </div>
@@ -115,6 +126,9 @@ export function EquipmentManager({ initial, canManage }: { initial: EquipmentIte
                       {canManage ? (
                         <>
                           <Stepper item={item} onChange={(q) => void setQuantity(item, q)} />
+                          <Button variant="ghost" size="icon" aria-label={`Status and servicing for ${item.name}`} onClick={() => setCaring(item)}>
+                            <Settings2 />
+                          </Button>
                           <Button variant="ghost" size="icon" aria-label={`Remove ${item.name}`} loading={busy === item.id} onClick={() => void remove(item)}>
                             {busy !== item.id && <Trash2 />}
                           </Button>
@@ -131,6 +145,7 @@ export function EquipmentManager({ initial, canManage }: { initial: EquipmentIte
         )}
       </Card>
 
+      {caring && <CareDialog item={caring} onClose={() => setCaring(null)} />}
       {/* On phones, adding comes first so it isn't below a long list. */}
       {canManage && (
         <div className="order-first min-w-0 lg:order-none">

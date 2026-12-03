@@ -1,19 +1,23 @@
-import { ArrowLeft, PackageOpen } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Card } from "@/components/ui/card";
-import { EmptyState } from "@/components/ui/states";
-import { EQUIPMENT_GROUPS } from "@/shared/equipment-catalog";
 import { inGym } from "@/server/auth/context";
 import { requireMemberContext } from "@/server/auth/page";
-import { listEquipment } from "@/server/modules/equipment/service";
+import { sequential } from "@/server/db/scope";
+import { listEquipment, listFaultReports, myQueue } from "@/server/modules/equipment/service";
+import { EquipmentFloor } from "./equipment-floor";
 
 export const metadata: Metadata = { title: "Gym equipment" };
 
 export default async function MemberEquipmentPage() {
   const ctx = await requireMemberContext();
-  const { items, totalPieces } = await inGym(ctx, (tx) => listEquipment(tx, ctx));
-  const groups = EQUIPMENT_GROUPS.map((g) => ({ group: g, items: items.filter((i) => i.group === g) })).filter((g) => g.items.length);
+  const [list, entry, reports] = await inGym(ctx, (tx) =>
+    sequential(
+      () => listEquipment(tx, ctx),
+      () => myQueue(tx, ctx),
+      () => listFaultReports(tx, ctx),
+    ),
+  );
   return (
     <div className="space-y-4">
       <Link href="/me" className="inline-flex items-center gap-1.5 px-1 text-[13px] text-ink-muted hover:text-ink">
@@ -21,27 +25,26 @@ export default async function MemberEquipmentPage() {
       </Link>
       <div className="px-1">
         <h1 className="text-[24px] font-semibold tracking-tight">Equipment at {ctx.gym.name}</h1>
-        <p className="text-sm text-ink-muted">{items.length ? `${items.length} kinds · ${totalPieces} pieces` : "The gym hasn't listed its equipment yet."}</p>
+        <p className="text-sm text-ink-muted">
+          {list.items.length ? `Live status of ${list.items.length} kinds of equipment. Queue for a machine once you've checked in.` : "The gym hasn't listed its equipment yet."}
+        </p>
       </div>
-      {items.length === 0 ? (
-        <Card>
-          <EmptyState icon={PackageOpen} title="Nothing listed yet" description="Ask your trainer what's on the floor." />
-        </Card>
-      ) : (
-        groups.map((g) => (
-          <Card key={g.group}>
-            <h2 className="px-5 pt-4 text-[12px] font-semibold uppercase tracking-[0.1em] text-ink-subtle">{g.group}</h2>
-            <ul className="divide-y divide-line px-5 pb-2">
-              {g.items.map((i) => (
-                <li key={i.id} className="flex items-center justify-between gap-3 py-2.5 text-[14px]">
-                  <span className="min-w-0 truncate">{i.name}</span>
-                  <span className="tabular shrink-0 rounded-full bg-raised px-2.5 py-0.5 text-[12.5px] font-semibold">× {i.quantity}</span>
-                </li>
-              ))}
-            </ul>
-          </Card>
-        ))
-      )}
+      <EquipmentFloor
+        items={list.items.map((i) => ({
+          id: i.id,
+          name: i.name,
+          group: i.group,
+          quantity: i.quantity,
+          status: i.status,
+          outOfServiceReason: i.outOfServiceReason,
+          liveState: i.liveState,
+          using: i.using,
+          waiting: i.waiting,
+          waitMinutes: i.waitMinutes,
+        }))}
+        entry={entry ? { id: entry.id, equipmentId: entry.equipmentId, equipmentName: entry.equipmentName, status: entry.status === "using" ? "using" : "waiting", position: entry.position, canStart: entry.canStart, waitMinutes: entry.waitMinutes } : null}
+        reports={reports.slice(0, 5).map((r) => ({ id: r.id, equipmentName: r.equipmentName, status: r.status, resolution: r.resolution, createdAt: r.createdAt.toISOString() }))}
+      />
     </div>
   );
 }

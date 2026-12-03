@@ -305,8 +305,7 @@ async function staffNames(tx: Tx, userIds: (string | null)[]) {
   return new Map(rows.map((r) => [r.userId!, r.fullName]));
 }
 
-/** People probably inside: checked in today, not checked out, within the typical visit length. */
-/** Open visits from the last typical session length (across midnight too: a 23:50 check-in is still inside at 00:10). */
+/** People probably inside: open visits from the last typical session length (across midnight too: a 23:50 check-in is still inside at 00:10). */
 export async function insideNow(tx: Tx, ctx: GymContext) {
   const minutes = ctx.gym.settings.sessionMinutes ?? 90;
   return tx.attendance.countDocuments({

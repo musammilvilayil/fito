@@ -183,7 +183,7 @@ export async function setEquipmentStatus(tx: Tx, ctx: GymContext, id: string, in
         type: "equipment.out_of_service",
         title: `${row.name} is out of service`,
         body: "You've been taken off the queue. Ask a trainer for an alternative exercise.",
-        link: "/me/gym",
+        link: "/me/equipment",
       })),
     );
   }
@@ -262,7 +262,7 @@ export async function updateFaultReport(tx: Tx, ctx: GymContext, id: string, inp
   if (input.status === "resolved") {
     await tx.gymEquipment.updateOne({ _id: row.equipmentId }, { $set: { lastServicedOn: now.toISOString().slice(0, 10), updatedAt: now } });
     await notify(tx, ctx, [
-      { userId: row.reportedByUserId, type: "equipment.fixed", title: `${row.equipmentName}: your report was resolved`, body: input.resolution, link: "/me/gym" },
+      { userId: row.reportedByUserId, type: "equipment.fixed", title: `${row.equipmentName}: your report was resolved`, body: input.resolution, link: "/me/equipment" },
     ]);
   }
   await audit(tx, ctx, "equipment.report_update", "equipment_report", id, { status: input.status });
@@ -326,7 +326,7 @@ export async function updateQueueEntry(tx: Tx, ctx: GymContext, entryId: string,
       const eq = await tx.gymEquipment.findOne({ _id: entry.equipmentId }, { projection: { name: 1 } });
       if (nextMember?.userId) {
         await notify(tx, ctx, [
-          { userId: nextMember.userId, type: "equipment.your_turn", title: `Your turn: ${eq?.name ?? "equipment"} is free`, link: "/me/gym" },
+          { userId: nextMember.userId, type: "equipment.your_turn", title: `Your turn: ${eq?.name ?? "equipment"} is free`, link: "/me/equipment" },
         ]);
       }
     }

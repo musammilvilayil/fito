@@ -110,12 +110,20 @@ export default async function AttendancePage({ searchParams }: PageProps<"/atten
                     <div className="flex flex-wrap items-center gap-1.5">
                       <Badge tone={r.method === "qr" ? "lime" : "neutral"}>{r.selfScan ? "Door QR" : r.method === "qr" ? "QR" : "Manual"}</Badge>
                       {r.overrideReason && <Badge tone="warning">Override: {r.overrideReason}</Badge>}
+                      {r.autoClosed && <Badge tone="neutral">Check-out estimated</Badge>}
+                      {r.correction && <Badge tone="info">Corrected: {r.correction.reason}</Badge>}
                       {r.recordedBy && <span className="text-[12px] text-ink-subtle">by {r.recordedBy}</span>}
                     </div>
                   </TD>
                   <TD>
                     {(canRecord || canDelete) && (
-                      <RowActions id={r.id} name={r.fullName} canCheckOut={canRecord && !r.checkOutAt && date === today} canDelete={canDelete} />
+                      <RowActions
+                        id={r.id}
+                        name={r.fullName}
+                        canCheckOut={canRecord && !r.checkOutAt && date === today}
+                        canDelete={canDelete}
+                        times={{ checkIn: clock(r.checkInAt, tz), checkOut: r.checkOutAt ? clock(r.checkOutAt, tz) : null }}
+                      />
                     )}
                   </TD>
                 </TR>
@@ -126,4 +134,9 @@ export default async function AttendancePage({ searchParams }: PageProps<"/atten
       </Card>
     </>
   );
+}
+
+/** "HH:MM" in the gym's time zone, for time inputs. */
+function clock(at: Date, timeZone: string) {
+  return new Intl.DateTimeFormat("en-GB", { timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(at);
 }
