@@ -30,6 +30,8 @@ import { ClipboardList, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { sequential } from "@/server/db/scope";
 import { listProgress, listWorkoutLogs } from "@/server/modules/workouts/tracking";
+import { memberNutrition } from "@/server/modules/nutrition/service";
+import { NutritionCard } from "@/components/nutrition/nutrition-card";
 
 export const metadata: Metadata = { title: "Member" };
 
@@ -40,7 +42,7 @@ export default async function MemberPage({ params }: PageProps<"/members/[id]">)
   const canAttendance = hasPermission(ctx, "attendance.view") || hasPermission(ctx, "attendance.record");
   const canQr = hasPermission(ctx, "members.manage") || hasPermission(ctx, "attendance.record");
   const canCoach = hasPermission(ctx, "workouts.manage");
-  const [member, trainers, billing, visits, plans, training] = await inGym(ctx, (tx) =>
+  const [member, trainers, billing, visits, plans, training, nutrition] = await inGym(ctx, (tx) =>
     sequential(
       () => getMember(tx, ctx, id),
       () => listTrainers(tx, ctx),
@@ -61,6 +63,7 @@ export default async function MemberPage({ params }: PageProps<"/members/[id]">)
               () => listProgress(tx, ctx, id, 180),
             ).catch(() => null)
           : Promise.resolve(null),
+      () => (canCoach ? memberNutrition(tx, ctx, id).catch(() => null) : Promise.resolve(null)),
     ),
   );
   const today = gymToday(ctx);
@@ -263,6 +266,16 @@ export default async function MemberPage({ params }: PageProps<"/members/[id]">)
                 </ul>
               )}
             </Card>
+          )}
+
+          {nutrition && (
+            <NutritionCard
+              memberId={member.id}
+              memberName={member.fullName}
+              plan={nutrition.plan}
+              week={nutrition.week}
+              recent={nutrition.recent.map((e) => ({ id: e.id, loggedOn: e.loggedOn, meal: e.meal, description: e.description, calories: e.calories, source: e.source }))}
+            />
           )}
 
           <Card>

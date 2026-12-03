@@ -1,4 +1,4 @@
-import { ChevronRight, Dumbbell, IndianRupee, ScanLine, Scale, Sparkles, UserRound } from "lucide-react";
+import { ChevronRight, Dumbbell, IndianRupee, Salad, ScanLine, Scale } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { CrowdCard } from "@/components/member/crowd-card";
@@ -16,7 +16,6 @@ import { estimateDayMinutes } from "@/shared/workout-rules";
 import { isForToday, suggestDay, weekdayIndex } from "@/shared/workout-schedule";
 import { inGym } from "@/server/auth/context";
 import { requireMemberContext } from "@/server/auth/page";
-import { assistantAvailability } from "@/server/modules/assistant/service";
 import { gymCrowd } from "@/server/modules/attendance/crowd";
 import { sequential } from "@/server/db/scope";
 import { gymToday } from "@/server/modules/members/service";
@@ -41,7 +40,6 @@ export default async function MemberHomePage() {
   const doneToday = day && logs.logs.some((l) => l.planId === plan?.id && l.dayKey === day.key && l.performedOn === today);
   const firstName = member.fullName.split(" ")[0];
   const canCheckIn = CAN_CHECK_IN.has(member.standing);
-  const askAvailable = assistantAvailability(ctx).available;
 
   // This week, Monday to Sunday.
   const weekStart = addDays(today, -weekdayIndex(today));
@@ -59,11 +57,9 @@ export default async function MemberHomePage() {
 
   const actions = [
     { href: day ? `/me/workouts?day=${encodeURIComponent(day.key)}` : "/me/workouts", label: "Start workout", icon: Dumbbell, tone: "bg-lime-soft text-lime" },
-    { href: "/me/progress?add=1", label: "Log weight", icon: Scale, tone: "bg-coral-soft text-[#c94f33]" },
+    { href: "/me/nutrition", label: "Log food", icon: Salad, tone: "bg-[#e3f4e9] text-[#1f7a47]" },
     { href: "/me/scan", label: "Scan gym QR", icon: ScanLine, tone: "bg-[#fdf1d8] text-[#a14a06]" },
-    askAvailable
-      ? { href: "/me/assistant", label: "Ask FITO", icon: Sparkles, tone: "bg-[#ece6fb] text-[#5b3fb8]" }
-      : { href: "/me/profile", label: "My profile", icon: UserRound, tone: "bg-[#ece6fb] text-[#5b3fb8]" },
+    { href: "/me/progress?add=1", label: "Log weight", icon: Scale, tone: "bg-coral-soft text-[#c94f33]" },
   ];
 
   return (

@@ -49,6 +49,7 @@ function scriptedPlan(prompt: string) {
 
 function scriptedFood(prompt: string) {
   const hint = /Description: """([^"]*)"""/.exec(prompt)?.[1]?.trim();
+  if (hint && /^not food\b/i.test(hint)) return { isFood: false, summary: "Not food", confidence: "high", items: [], notes: "" };
   return {
     isFood: true,
     summary: hint ? `Estimated: ${hint}` : "A plate of rice with dal and vegetables",

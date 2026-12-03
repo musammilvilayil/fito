@@ -109,7 +109,7 @@ describe("AI assistant", () => {
     const names = (ctx: GymContext) => toolsFor(ctx).map((t) => t.name);
     expect(personaFor(memberA)).toBe("member");
     expect(names(memberA)).toEqual(
-      expect.arrayContaining(["get_my_membership", "get_my_workout_plan", "get_my_progress", "get_gym_info", "search_exercises", "propose_progress_entry"]),
+      expect.arrayContaining(["get_my_membership", "get_my_workout_plan", "get_my_progress", "get_my_nutrition", "get_gym_info", "search_exercises", "propose_progress_entry"]),
     );
     expect(names(memberA)).not.toEqual(expect.arrayContaining(["get_revenue"]));
     expect(names(memberA).some((n) => ["get_revenue", "list_pending_payments", "find_members", "get_today_overview"].includes(n))).toBe(false);

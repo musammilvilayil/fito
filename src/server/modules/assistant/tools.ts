@@ -19,6 +19,7 @@ import { getGymProfile } from "../gyms/service";
 import { listMemberMemberships } from "../memberships/service";
 import { getMember, gymToday, listMembers, membersWithStanding, soonDays } from "../members/service";
 import { dailyCollections, duesForMember, listDues, paymentSummary } from "../payments/service";
+import { myNutrition } from "../nutrition/service";
 import { listStaff, listTrainers } from "../staff/service";
 import { activePlanFor, assertCanCoach, listPlans } from "../workouts/service";
 import { listProgress, listWorkoutLogs } from "../workouts/tracking";
@@ -274,6 +275,29 @@ const myAttendance = tool({
       const a = await memberAttendance(tx, ctx, self(ctx), 15);
       return {
         data: { streakDays: a.streak, thisMonth: a.thisMonth, last30Days: a.last30, total: a.total, lastVisit: a.lastVisit ? formatDate(a.lastVisit) : null, recent: a.visits.map((v) => formatDate(v.date)) },
+      };
+    }),
+});
+
+const myFood = tool({
+  name: "get_my_nutrition",
+  label: "Checking your food log",
+  description:
+    "The member's nutrition guidance from their trainer (daily calorie and macro targets, advice, meal pattern), what they logged today, and calories/protein per day for the last 7 days.",
+  input: z.object({}),
+  personas: ["member"],
+  run: (ctx) =>
+    inGym(ctx, async (tx) => {
+      const n = await myNutrition(tx, ctx);
+      const total = (k: "calories" | "proteinG" | "carbsG" | "fatG") => Math.round(n.entries.reduce((s, e) => s + e[k], 0));
+      return {
+        data: {
+          guidance: n.plan
+            ? { title: n.plan.title, from: n.plan.trainerName, dailyCalories: n.plan.dailyCalories, proteinG: n.plan.proteinG, carbsG: n.plan.carbsG, fatG: n.plan.fatG, advice: n.plan.guidance, meals: n.plan.meals }
+            : null,
+          today: { calories: total("calories"), proteinG: total("proteinG"), carbsG: total("carbsG"), fatG: total("fatG"), entries: n.entries.map((e) => ({ meal: e.meal, food: e.description, calories: e.calories, proteinG: e.proteinG })) },
+          last7Days: n.week.map((d) => ({ date: formatDate(d.date), calories: d.calories, proteinG: d.proteinG, logged: d.entries > 0 })),
+        },
       };
     }),
 });
@@ -585,6 +609,7 @@ export const TOOLS: AnyTool[] = [
   myHistory,
   myProgress,
   myAttendance,
+  myFood,
   todayOverview,
   revenue,
   expiring,
