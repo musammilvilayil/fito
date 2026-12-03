@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { cn } from "@/lib/cn";
 
 const tones = {
-  neutral: "bg-[rgb(29_56_50/0.07)] text-ink-muted",
+  neutral: "bg-hover text-ink-muted",
   lime: "bg-lime-soft text-lime",
   success: "bg-success/12 text-success",
   warning: "bg-warning/12 text-warning",

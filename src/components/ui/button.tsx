@@ -4,14 +4,11 @@ import type { ButtonHTMLAttributes } from "react";
 import { cn } from "@/lib/cn";
 
 const variants = {
-  primary:
-    "bg-[linear-gradient(180deg,#168a6e,#10735c)] text-lime-ink hover:bg-[linear-gradient(180deg,#127c63,#0d6150)] active:brightness-95 " +
-    "shadow-[0_1px_0_rgb(255_255_255/0.25)_inset,0_10px_22px_-12px_rgb(16_115_92/0.75)]",
-  secondary:
-    "bg-white/70 text-ink border border-white/80 backdrop-blur-md shadow-[0_1px_2px_rgb(29_56_50/0.06),0_6px_16px_-10px_rgb(29_70_60/0.3)] hover:bg-white",
-  soft: "bg-lime-soft text-lime hover:bg-[rgb(31_157_122/0.2)]",
-  ghost: "text-ink-muted hover:text-ink hover:bg-white/60",
-  outline: "border border-line-strong text-ink hover:bg-white/60",
+  primary: "bg-lime text-lime-ink font-semibold hover:bg-lime-hover active:brightness-95",
+  secondary: "bg-surface text-ink border border-line-strong hover:bg-hover shadow-[var(--shadow-card)]",
+  soft: "bg-lime-soft text-lime hover:bg-lime/20",
+  ghost: "text-ink-muted hover:text-ink hover:bg-hover",
+  outline: "border border-line-strong text-ink hover:bg-hover",
   danger: "bg-danger/12 text-danger border border-danger/30 hover:bg-danger/20",
 } as const;
 

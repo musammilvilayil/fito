@@ -6,6 +6,8 @@ import { usePathname, useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 import { Logo } from "@/components/brand";
 import { Menu, MenuItem, MenuLabel, MenuSeparator } from "@/components/ui/menu";
+import { OfflineBanner } from "@/components/states/route-error";
+import { ThemeScope } from "@/components/theme-scope";
 import { Avatar } from "@/components/ui/page";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
@@ -44,8 +46,9 @@ export function WorkspaceShell({
   }
 
   return (
-    <div className="min-h-dvh" data-theme="light">
-      <header className="sticky top-0 z-30 border-b border-line bg-panel">
+    <ThemeScope theme="light">
+      <OfflineBanner />
+      <header className="sticky top-0 z-30 border-b border-line bg-surface">
         <div className="mx-auto flex h-14 max-w-[1200px] items-center gap-3 px-4 sm:px-6">
           <Logo href={home} size="sm" />
           <span className="border-l border-line pl-3 text-[13px] font-medium text-ink-muted">{title}</span>
@@ -53,7 +56,7 @@ export function WorkspaceShell({
           <Menu
             align="end"
             trigger={
-              <button className="flex items-center gap-2 rounded-full py-1 pl-1 pr-2 hover:bg-raised" aria-label="Account menu">
+              <button className="flex items-center gap-2 rounded-full py-1 pl-1 pr-2 hover:bg-hover" aria-label="Account menu">
                 <Avatar name={userName} size={30} />
                 <span className="hidden max-w-[160px] truncate text-[13px] font-medium sm:block">{userName}</span>
               </button>
@@ -97,6 +100,6 @@ export function WorkspaceShell({
         )}
       </header>
       <main className="mx-auto w-full max-w-[1200px] px-4 py-6 sm:px-6 sm:py-8">{children}</main>
-    </div>
+    </ThemeScope>
   );
 }

@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { cn } from "@/lib/cn";
 
 export function PageHeader({
@@ -41,7 +41,7 @@ export function StatCard({
   className?: string;
 }) {
   return (
-    <div className={cn("relative min-w-0 overflow-hidden glass rounded-[var(--radius-card)] border p-4 sm:p-5", className)}>
+    <div className={cn("surface relative min-w-0 overflow-hidden rounded-[var(--radius-card)] border p-4 sm:p-5", className)}>
       <div className="flex items-center justify-between gap-2">
         <span className="text-[12.5px] font-medium text-ink-muted">{label}</span>
         {Icon && (
@@ -51,7 +51,7 @@ export function StatCard({
               tone === "lime" && "bg-lime-soft text-lime",
               tone === "warning" && "bg-warning/12 text-warning",
               tone === "danger" && "bg-danger/10 text-danger",
-              tone === "default" && "bg-[rgb(29_56_50/0.06)] text-ink-subtle",
+              tone === "default" && "bg-hover text-ink-subtle",
             )}
             aria-hidden
           >
@@ -71,11 +71,20 @@ export function Avatar({ name, size = 36, className }: { name: string; size?: nu
   // Stable hue from the name so avatars are easy to tell apart.
   let hash = 0;
   for (const ch of name) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
-  const hues = ["#d3eee2", "#d9e7f7", "#e7def6", "#fbe1cf", "#f4e6c4", "#f6d9e1"];
+  // [light, dark] pairs: a pastel behind dark text, or a deep tint behind light text.
+  const hues = [
+    ["#d3eee2", "#1d3a2f"],
+    ["#d9e7f7", "#1f2d44"],
+    ["#e7def6", "#2d2546"],
+    ["#fbe1cf", "#44291c"],
+    ["#f4e6c4", "#3d3318"],
+    ["#f6d9e1", "#43202b"],
+  ];
+  const [light, dark] = hues[hash % hues.length]!;
   return (
     <span
-      className={cn("inline-grid shrink-0 place-items-center rounded-full border border-white font-semibold text-ink", className)}
-      style={{ width: size, height: size, fontSize: size * 0.36, background: hues[hash % hues.length] }}
+      className={cn("inline-grid shrink-0 place-items-center rounded-full bg-[var(--av-l)] font-semibold text-ink dark:bg-[var(--av-d)]", className)}
+      style={{ width: size, height: size, fontSize: size * 0.36, "--av-l": light, "--av-d": dark } as CSSProperties}
       aria-hidden
     >
       {letters}

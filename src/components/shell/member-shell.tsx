@@ -6,6 +6,8 @@ import { usePathname, useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 import { toast } from "sonner";
 import { Logo } from "@/components/brand";
+import { OfflineBanner } from "@/components/states/route-error";
+import { ThemeScope } from "@/components/theme-scope";
 import { Avatar } from "@/components/ui/page";
 import { Menu, MenuItem, MenuLabel, MenuSeparator } from "@/components/ui/menu";
 import { api, errorMessage } from "@/lib/api";
@@ -66,8 +68,9 @@ export function MemberShell({
   }
 
   return (
-    <div className="min-h-dvh pb-[calc(96px+env(safe-area-inset-bottom))] md:pb-10">
-      <header className="sticky top-0 z-30 border-b border-white/60 bg-white/50 backdrop-blur-xl">
+    <ThemeScope theme="dark" className="pb-[calc(84px+env(safe-area-inset-bottom))] md:pb-10">
+      <OfflineBanner />
+      <header className="sticky top-0 z-30 border-b border-line bg-canvas/95">
         <div className="mx-auto flex h-14 max-w-3xl items-center gap-3 px-4">
           <Logo href="/me" size="sm" />
           <span className="min-w-0 flex-1 truncate border-l border-line pl-3 text-[13px] text-ink-muted">{gymName}</span>
@@ -85,7 +88,7 @@ export function MemberShell({
           <Link
             href="/me#updates"
             aria-label={unread ? `Updates (${unread} unread)` : "Updates"}
-            className="relative grid size-9 place-items-center rounded-full text-ink-muted hover:bg-white hover:text-ink"
+            className="relative grid size-9 place-items-center rounded-full text-ink-muted hover:bg-hover hover:text-ink"
           >
             <Bell className="size-[18px]" />
             {unread > 0 && (
@@ -140,7 +143,7 @@ export function MemberShell({
               aria-current={isActive(t) ? "page" : undefined}
               className={cn(
                 "rounded-full px-4 py-1.5 text-[13.5px] font-medium transition-colors",
-                isActive(t) ? "bg-white text-ink shadow-[0_1px_2px_rgb(29_56_50/0.08),0_4px_12px_-6px_rgb(29_70_60/0.3)]" : "text-ink-muted hover:bg-white/50 hover:text-ink",
+                isActive(t) ? "bg-raised text-ink" : "text-ink-muted hover:bg-hover hover:text-ink",
               )}
             >
               {t.label}
@@ -153,9 +156,9 @@ export function MemberShell({
 
       <nav
         aria-label="Member tabs"
-        className="glass-strong fixed inset-x-3 bottom-[calc(10px+env(safe-area-inset-bottom))] z-30 rounded-[26px] border md:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] md:hidden"
       >
-        <ul className="mx-auto grid max-w-md grid-cols-5 p-1.5">
+        <ul className="mx-auto grid max-w-md grid-cols-5 px-1.5 pt-1.5 pb-1">
           {TABS.map((t) => {
             const active = isActive(t);
             return (
@@ -164,10 +167,11 @@ export function MemberShell({
                   href={t.href}
                   aria-current={active ? "page" : undefined}
                   className={cn(
-                    "flex h-[54px] flex-col items-center justify-center gap-0.5 rounded-[20px] text-[11px] font-medium transition-colors",
-                    active ? "bg-lime-soft text-lime" : "text-ink-subtle",
+                    "relative flex h-[56px] flex-col items-center justify-center gap-1 rounded-xl text-[11px] font-medium transition-colors",
+                    active ? "text-lime" : "text-ink-subtle hover:text-ink-muted",
                   )}
                 >
+                  {active && <span className="absolute top-0 h-0.5 w-7 rounded-full bg-lime" aria-hidden />}
                   <t.icon className="size-5" aria-hidden />
                   {t.label}
                 </Link>
@@ -176,6 +180,6 @@ export function MemberShell({
           })}
         </ul>
       </nav>
-    </div>
+    </ThemeScope>
   );
 }

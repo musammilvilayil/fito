@@ -14,7 +14,7 @@ type Kind = "entrance" | "exit";
 
 const COPY: Record<Kind, { title: string; line: string; icon: typeof DoorOpen; tone: string }> = {
   entrance: { title: "Entrance", line: "Scan to check in", icon: DoorOpen, tone: "bg-lime-soft text-lime" },
-  exit: { title: "Exit", line: "Scan to check out", icon: DoorClosed, tone: "bg-coral-soft text-[#b4462e]" },
+  exit: { title: "Exit", line: "Scan to check out", icon: DoorClosed, tone: "bg-danger/10 text-danger" },
 };
 
 /** Builds a print window from DOM nodes (never from HTML strings, apart from our own QR SVG). */
@@ -95,7 +95,7 @@ export function DoorPosters({ gymName, entrance, exit, canReplace }: { gymName: 
                 <h2 className="mt-3 text-xl font-semibold tracking-tight">{c.title}</h2>
                 <p className="text-sm text-ink-muted">{c.line}</p>
                 <div
-                  className="mt-4 w-full max-w-[240px] overflow-hidden rounded-2xl bg-white p-2 shadow-[0_10px_30px_-18px_rgb(29_70_60/0.45)] [&_svg]:h-auto [&_svg]:w-full"
+                  className="mt-4 w-full max-w-[240px] overflow-hidden rounded-2xl bg-white p-2 border border-line [&_svg]:h-auto [&_svg]:w-full"
                   role="img"
                   aria-label={`${c.title} QR code`}
                   // Our own SVG, generated on the server from the gym's code URL.

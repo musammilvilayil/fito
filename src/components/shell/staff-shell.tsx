@@ -28,6 +28,8 @@ import { usePathname, useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Logo } from "@/components/brand";
+import { OfflineBanner } from "@/components/states/route-error";
+import { ThemeScope, type Theme } from "@/components/theme-scope";
 import { Avatar } from "@/components/ui/page";
 import { Menu, MenuItem, MenuLabel, MenuSeparator } from "@/components/ui/menu";
 import { api, errorMessage } from "@/lib/api";
@@ -76,9 +78,12 @@ export function StaffShell({
   userName,
   gyms,
   workspaces,
+  theme = "light",
   children,
 }: {
   workspaces: Workspaces;
+  /** Trainers get the dark app theme; owners, managers and the front desk the light one. */
+  theme?: Theme;
   nav: NavItem[];
   gymName: string;
   gymId: string;
@@ -105,13 +110,11 @@ export function StaffShell({
   );
 
   return (
-    <div className="min-h-dvh lg:pl-[276px]">
-      {/* Floating glass sidebar on desktop. */}
-      <aside className="glass fixed bottom-3 left-3 top-3 z-30 hidden w-[252px] rounded-[28px] border lg:flex lg:flex-col">
-        {sidebar}
-      </aside>
+    <ThemeScope theme={theme} className="lg:pl-[248px]">
+      <OfflineBanner />
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-[248px] border-r border-line bg-surface lg:flex lg:flex-col">{sidebar}</aside>
 
-      <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-white/60 bg-white/55 px-4 backdrop-blur-xl lg:hidden">
+      <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-line bg-surface px-4 lg:hidden">
         <Logo href="/dashboard" size="sm" />
         {demo && <DemoBadge className="ml-auto mr-2" />}
         <button
@@ -125,10 +128,10 @@ export function StaffShell({
 
       {mobileOpen && (
         <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="Menu">
-          <div className="absolute inset-0 bg-[rgb(20_40_35/0.22)] backdrop-blur-[4px] animate-fade-in" onClick={() => setMobileOpen(false)} />
-          <div className="glass-strong absolute bottom-2 left-2 top-2 flex w-[84%] max-w-[300px] flex-col rounded-[28px] border animate-rise">
+          <div className="absolute inset-0 bg-scrim animate-fade-in" onClick={() => setMobileOpen(false)} />
+          <div className="surface-float absolute inset-y-0 left-0 flex w-[84%] max-w-[300px] flex-col rounded-r-2xl border-r animate-rise">
             <button
-              className="absolute right-3 top-3 rounded-full p-2 text-ink-muted hover:bg-white"
+              className="absolute right-3 top-3 rounded-full p-2 text-ink-muted hover:bg-hover"
               onClick={() => setMobileOpen(false)}
               aria-label="Close menu"
             >
@@ -140,7 +143,7 @@ export function StaffShell({
       )}
 
       <main className="mx-auto w-full max-w-[1260px] px-4 py-6 sm:px-6 lg:px-10 lg:py-10">{children}</main>
-    </div>
+    </ThemeScope>
   );
 }
 
@@ -200,8 +203,8 @@ function SidebarContent({
         <Menu
           align="start"
           trigger={
-            <button className="flex w-full items-center gap-3 rounded-2xl bg-white/55 px-3 py-2.5 text-left shadow-[0_1px_2px_rgb(29_56_50/0.05)] transition-colors hover:bg-white/80">
-              <span className="grid size-8 shrink-0 place-items-center rounded-xl bg-[linear-gradient(135deg,#1f9d7a,#10735c)] text-[13px] font-bold text-lime-ink">
+            <button className="flex w-full items-center gap-3 rounded-xl border border-line bg-canvas px-3 py-2.5 text-left transition-colors hover:border-line-strong">
+              <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-lime text-[13px] font-bold text-lime-ink">
                 {gymName.slice(0, 1).toUpperCase()}
               </span>
               <span className="min-w-0 flex-1">
@@ -244,10 +247,8 @@ function SidebarContent({
                         onClick={onNavigate}
                         aria-current={active ? "page" : undefined}
                         className={cn(
-                          "group relative flex items-center gap-3 rounded-2xl px-3 py-2.5 text-[13.5px] font-medium transition-[background-color,color,box-shadow]",
-                          active
-                            ? "bg-white/85 text-ink shadow-[0_1px_2px_rgb(29_56_50/0.06),0_8px_18px_-12px_rgb(29_70_60/0.4)]"
-                            : "text-ink-muted hover:bg-white/45 hover:text-ink",
+                          "group relative flex items-center gap-3 rounded-xl px-3 py-2 text-[13.5px] font-medium transition-colors",
+                          active ? "bg-lime-soft text-ink" : "text-ink-muted hover:bg-hover hover:text-ink",
                         )}
                       >
                         <Icon className={cn("size-[17px]", active ? "text-lime" : "text-ink-subtle group-hover:text-ink-muted")} />
@@ -266,7 +267,7 @@ function SidebarContent({
         <Menu
           align="start"
           trigger={
-            <button className="flex w-full items-center gap-3 rounded-2xl px-2 py-2 text-left hover:bg-white/55">
+            <button className="flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left hover:bg-hover">
               <Avatar name={userName} size={32} />
               <span className="min-w-0 flex-1 truncate text-[13px] font-medium">{userName}</span>
               <ChevronsUpDown className="size-4 text-ink-subtle" />

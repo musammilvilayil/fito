@@ -1,51 +1,64 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
 /*
- * FITO design tokens: light glass on a soft colour field, kept minimal.
- * The page sits on a near-white base with blurred mint, sky and peach
- * light behind it; cards and navigation are frosted, translucent glass
- * with hairline white edges instead of borders and dividers. Primary green
- * (#10735c) carries actions and links; coral (#e8664a) is a decorative
- * second accent for icons and chart highlights only (too light for text).
- * Text colours keep at least 4.5:1 contrast on white and on the gradient.
+ * FITO "Adaptive Premium" design tokens (see docs/DESIGN_SYSTEM.md).
  *
- * The primary colour keeps the token name "lime" (from the original dark
- * theme) so every component picks up the new palette unchanged.
+ * One component language, two themes chosen by the workspace:
+ * - light (default): owners, managers, front desk, business partners and
+ *   the platform console. Clean, solid white surfaces on a quiet canvas.
+ * - dark ([data-theme="dark"]): the member app and trainers. Near-black
+ *   canvas, solid graphite surfaces and the lime accent.
+ *
+ * The accent keeps the token name "lime" in both themes. On dark it is the
+ * brand lime (#B8F34A) with dark text on top; on light it is a deeper lime
+ * green so it still reads as text and carries white labels (all pairs here
+ * are at least 4.5:1). Surfaces are solid: no glass, blur or decorative
+ * gradients. Elevation comes from a hairline border, plus a soft shadow on
+ * light only.
  */
 @theme {
-  --color-canvas: #f2f6f4;
-  --color-surface: rgb(255 255 255 / 0.6);
+  --color-canvas: #f5f6f3;
+  --color-surface: #ffffff;
   --color-panel: #ffffff;
-  --color-raised: rgb(236 243 240 / 0.85);
-  --color-overlay: #e7eeea;
-  --color-line: rgb(29 56 50 / 0.08);
-  --color-line-strong: rgb(29 56 50 / 0.18);
+  --color-raised: #eef0ec;
+  --color-overlay: #e6e9e4;
+  --color-hover: rgb(17 21 18 / 0.05);
+  --color-sunken: #e8ebe6;
+  --color-scrim: rgb(9 11 10 / 0.45);
+  --color-line: #e3e6e0;
+  --color-line-strong: #cdd2cb;
 
-  --color-ink: #1d2a2c;
-  --color-ink-muted: #495758;
-  --color-ink-subtle: #576465;
+  --color-ink: #111512;
+  --color-ink-muted: #4b534d;
+  --color-ink-subtle: #626a63;
 
-  --color-lime: #10735c;
-  --color-lime-hover: #0d6150;
+  --color-lime: #4a7a10;
+  --color-lime-hover: #3e6a0b;
   --color-lime-ink: #ffffff;
-  --color-lime-soft: rgb(31 157 122 / 0.12);
-  --color-mint: #1f9d7a;
-  --color-coral: #e8664a;
-  --color-coral-soft: rgb(232 102 74 / 0.12);
+  --color-lime-soft: rgb(101 163 13 / 0.12);
+  --color-mint: #2f9e6e;
+  --color-coral: #e5603f;
+  --color-coral-soft: rgb(229 96 63 / 0.12);
+  --color-gold: #d99a1e;
+  --color-violet: #7a5fd6;
 
   --color-teal: #0e7490;
-  --color-success: #0d7149;
-  --color-warning: #a14a06;
-  --color-danger: #c0352a;
-  --color-info: #2357d6;
+  --color-success: #17753f;
+  --color-warning: #9a5200;
+  --color-danger: #b42e24;
+  --color-info: #2152c4;
 
   --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, monospace;
 
-  --radius-card: 24px;
+  --radius-card: 18px;
+  --shadow-card: 0 1px 2px rgb(17 21 18 / 0.04), 0 1px 1px rgb(17 21 18 / 0.02);
+  --shadow-float: 0 16px 40px -16px rgb(17 21 18 / 0.28), 0 2px 6px rgb(17 21 18 / 0.06);
 
-  --animate-fade-in: fade-in 180ms ease-out;
-  --animate-rise: rise 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  --animate-fade-in: fade-in 160ms ease-out;
+  --animate-rise: rise 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
 
   @keyframes fade-in {
     from { opacity: 0; }
@@ -55,6 +68,48 @@
     from { opacity: 0; transform: translateY(6px); }
     to { opacity: 1; transform: translateY(0); }
   }
+}
+
+/* Member and trainer theme. Set on the html element and on each themed shell. */
+[data-theme="dark"] {
+  color-scheme: dark;
+  --color-canvas: #090b0a;
+  --color-surface: #141715;
+  --color-panel: #141715;
+  --color-raised: #1d211e;
+  --color-overlay: #252a26;
+  --color-hover: rgb(245 247 244 / 0.06);
+  --color-sunken: #232824;
+  --color-scrim: rgb(0 0 0 / 0.6);
+  --color-line: #292f2a;
+  --color-line-strong: #3a413b;
+
+  --color-ink: #f5f7f4;
+  --color-ink-muted: #a3aaa3;
+  --color-ink-subtle: #8f968f;
+
+  --color-lime: #b8f34a;
+  --color-lime-hover: #a8e43a;
+  --color-lime-ink: #0b0f0c;
+  --color-lime-soft: rgb(184 243 74 / 0.12);
+  --color-mint: #5fd3a6;
+  --color-coral: #ff8a6b;
+  --color-coral-soft: rgb(255 138 107 / 0.14);
+  --color-gold: #f2b84b;
+  --color-violet: #a993f5;
+
+  --color-teal: #4cc3d9;
+  --color-success: #5fd38d;
+  --color-warning: #f2b84b;
+  --color-danger: #ff8070;
+  --color-info: #86a9ff;
+
+  --shadow-card: 0 0 0 transparent;
+  --shadow-float: 0 20px 50px -18px rgb(0 0 0 / 0.7);
+}
+
+[data-theme="light"] {
+  color-scheme: light;
 }
 
 @layer base {
@@ -67,29 +122,27 @@
     -webkit-tap-highlight-color: transparent;
   }
   body {
-    /* Blurred colour light behind the glass: mint top-left, sky top-right,
-       peach bottom-right, lavender bottom-left, on a near-white base. */
-    background:
-      radial-gradient(42vmax 36vmax at 4% 2%, rgb(150 222 196 / 0.55), transparent 70%),
-      radial-gradient(38vmax 32vmax at 98% 6%, rgb(186 212 250 / 0.5), transparent 70%),
-      radial-gradient(44vmax 38vmax at 100% 100%, rgb(252 205 180 / 0.55), transparent 70%),
-      radial-gradient(36vmax 30vmax at 0% 100%, rgb(222 210 248 / 0.45), transparent 70%),
-      #f4f7f5;
-    background-attachment: fixed;
+    background: var(--color-canvas);
+    color: var(--color-ink);
     font-family: var(--font-sans);
     font-feature-settings: "ss01", "cv11";
     min-height: 100dvh;
     -webkit-font-smoothing: antialiased;
   }
+  /* The themed shell paints the page before hydration syncs the html element. */
+  body:has(> [data-theme="dark"]) {
+    background: #090b0a;
+  }
   ::selection {
-    background: rgb(31 157 122 / 0.25);
+    background: var(--color-lime-soft);
     color: var(--color-ink);
   }
   :focus-visible {
     outline: 2px solid var(--color-lime);
     outline-offset: 2px;
   }
-  input[type="date"]::-webkit-calendar-picker-indicator {
+  input[type="date"]::-webkit-calendar-picker-indicator,
+  input[type="time"]::-webkit-calendar-picker-indicator {
     cursor: pointer;
   }
   @media (prefers-reduced-motion: reduce) {
@@ -104,27 +157,18 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Frosted-glass surface: translucent white, hairline white edge, soft lift. */
-@utility glass {
+/* Solid surface for cards and sections. */
+@utility surface {
   background-color: var(--color-surface);
-  backdrop-filter: blur(24px) saturate(1.6);
-  -webkit-backdrop-filter: blur(24px) saturate(1.6);
-  border-color: rgb(255 255 255 / 0.7);
-  box-shadow:
-    0 1px 0 rgb(255 255 255 / 0.9) inset,
-    0 1px 2px rgb(29 56 50 / 0.04),
-    0 18px 40px -24px rgb(29 70 60 / 0.3);
+  border-color: var(--color-line);
+  box-shadow: var(--shadow-card);
 }
 
-/* Denser glass for things that float over content (menus, dialogs, drawers). */
-@utility glass-strong {
-  background-color: rgb(255 255 255 / 0.86);
-  backdrop-filter: blur(28px) saturate(1.6);
-  -webkit-backdrop-filter: blur(28px) saturate(1.6);
-  border-color: rgb(255 255 255 / 0.85);
-  box-shadow:
-    0 1px 0 rgb(255 255 255 / 0.9) inset,
-    0 24px 60px -24px rgb(29 70 60 / 0.4);
+/* Things that float over content: menus, dialogs, drawers, the tab bar. */
+@utility surface-float {
+  background-color: var(--color-panel);
+  border-color: var(--color-line);
+  box-shadow: var(--shadow-float);
 }
 
 /* Minimal cards: no divider under a card's title; the body just sits closer. */

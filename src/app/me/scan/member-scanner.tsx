@@ -89,9 +89,9 @@ export function MemberScanner() {
             </div>
           )}
           {camera !== "on" && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-[radial-gradient(circle_at_50%_30%,#20453c,#0d1d19)] p-6 text-center">
-              {camera === "error" ? <CameraOff className="size-9 text-white/70" /> : <Camera className="size-9 text-white" />}
-              <p className="max-w-xs text-sm text-white/80">{cameraError ?? "Point your camera at the QR poster at the gym's entrance or exit."}</p>
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-raised p-6 text-center">
+              {camera === "error" ? <CameraOff className="size-9 text-ink-subtle" /> : <Camera className="size-9 text-ink" />}
+              <p className="max-w-xs text-sm text-ink-muted">{cameraError ?? "Point your camera at the QR poster at the gym's entrance or exit."}</p>
               <Button onClick={() => void startCamera()} loading={camera === "starting"}>
                 <Camera /> {camera === "error" ? "Try again" : "Open camera"}
               </Button>

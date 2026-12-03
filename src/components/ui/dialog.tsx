@@ -25,10 +25,10 @@ export function Dialog({
   return (
     <D.Root open={open} onOpenChange={onOpenChange}>
       <D.Portal>
-        <D.Overlay className="fixed inset-0 z-50 bg-[rgb(20_40_35/0.22)] backdrop-blur-[6px] data-[state=open]:animate-fade-in" />
+        <D.Overlay className="fixed inset-0 z-50 bg-scrim data-[state=open]:animate-fade-in" />
         <D.Content
           className={cn(
-            "glass-strong fixed z-50 flex max-h-[92dvh] w-full flex-col border focus:outline-none",
+            "surface-float fixed z-50 flex max-h-[92dvh] w-full flex-col border text-ink focus:outline-none",
             "bottom-0 left-0 rounded-t-[28px] data-[state=open]:animate-rise",
             "sm:bottom-auto sm:left-1/2 sm:top-1/2 sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-[28px]",
             size === "sm" && "sm:max-w-md",
@@ -45,7 +45,7 @@ export function Dialog({
                 <D.Description className="sr-only">{typeof title === "string" ? title : "Dialog"}</D.Description>
               )}
             </div>
-            <D.Close className="-mr-1 rounded-full p-1.5 text-ink-subtle hover:bg-white hover:text-ink" aria-label="Close">
+            <D.Close className="-mr-1 rounded-full p-1.5 text-ink-subtle hover:bg-hover hover:text-ink" aria-label="Close">
               <X className="size-4" />
             </D.Close>
           </div>

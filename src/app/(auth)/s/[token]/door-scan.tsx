@@ -26,7 +26,7 @@ export function DoorScan({ token }: { token: string }) {
   }, [scan]);
 
   return (
-    <div className="glass rounded-3xl border p-6 sm:p-8">
+    <div className="surface rounded-[22px] border p-6 sm:p-8">
       <DoorScanView
         state={state}
         onRetry={() => {

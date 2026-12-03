@@ -16,10 +16,11 @@ import { cn } from "@/lib/cn";
  */
 export type ColumnDatum = { key: string; label: string; fullLabel: string; value: number };
 
-const FILL = "#1f9d7a";
-const FILL_HOVER = "#188a6a";
-const HIGHLIGHT = "#e8664a";
-const GRID = "#e1e8e5";
+// Theme colours (CSS variables), applied through style so they follow light/dark.
+const FILL = "var(--color-mint)";
+const FILL_HOVER = "color-mix(in oklab, var(--color-mint) 80%, var(--color-ink))";
+const HIGHLIGHT = "var(--color-coral)";
+const GRID = "var(--color-line)";
 
 function niceMax(max: number): { top: number; step: number } {
   if (max <= 0) return { top: 4, step: 1 };
@@ -113,7 +114,7 @@ export function ColumnChart({
           >
             {ticks.map((t) => (
               <g key={t}>
-                <line x1={axisW} x2={width} y1={y(t)} y2={y(t)} stroke={GRID} strokeWidth={1} shapeRendering="crispEdges" />
+                <line x1={axisW} x2={width} y1={y(t)} y2={y(t)} style={{ stroke: GRID }} strokeWidth={1} shapeRendering="crispEdges" />
                 <text x={axisW - 8} y={y(t)} dy="0.32em" textAnchor="end" className="fill-ink-subtle text-[11px] tabular">
                   {tickFmt(t)}
                 </text>
@@ -132,7 +133,7 @@ export function ColumnChart({
                   : `M${x},${y(0)} V${yTop + r} Q${x},${yTop} ${x + r},${yTop} H${x + barW - r} Q${x + barW},${yTop} ${x + barW},${yTop + r} V${y(0)} Z`;
               return (
                 <g key={d.key}>
-                  {path && <path d={path} fill={fill} />}
+                  {path && <path d={path} style={{ fill }} />}
                   {i % labelEvery === 0 && (
                     <text x={cx} y={height - 8} textAnchor="middle" className="fill-ink-subtle text-[11px]">
                       {d.label}
@@ -143,7 +144,7 @@ export function ColumnChart({
                 </g>
               );
             })}
-            {active !== null && <line x1={tooltipLeft} x2={tooltipLeft} y1={padTop} y2={y(0)} stroke={GRID} strokeWidth={1} pointerEvents="none" />}
+            {active !== null && <line x1={tooltipLeft} x2={tooltipLeft} y1={padTop} y2={y(0)} style={{ stroke: GRID }} strokeWidth={1} pointerEvents="none" />}
           </svg>
         )}
         {activeDatum && (

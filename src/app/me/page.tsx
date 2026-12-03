@@ -1,8 +1,8 @@
-import { ChevronRight, Dumbbell, IndianRupee, Salad, ScanLine, Scale } from "lucide-react";
+import { Boxes, ChevronRight, Dumbbell, IndianRupee, Salad, ScanLine, Scale } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { CrowdCard } from "@/components/member/crowd-card";
-import { ProgressRing, WeekBars, type DayBar } from "@/components/member/week-widgets";
+import { WeekBars, type DayBar } from "@/components/member/week-widgets";
 import { StandingBadge } from "@/components/members/standing-badge";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/states";
@@ -56,18 +56,72 @@ export default async function MemberHomePage() {
   const heroImage = day && plan ? day.exercises.map((e) => plan.exercises[e.exerciseId]?.images[0]).find(Boolean) : undefined;
 
   const actions = [
-    { href: day ? `/me/workouts?day=${encodeURIComponent(day.key)}` : "/me/workouts", label: "Start workout", icon: Dumbbell, tone: "bg-lime-soft text-lime" },
-    { href: "/me/nutrition", label: "Log food", icon: Salad, tone: "bg-[#e3f4e9] text-[#1f7a47]" },
-    { href: "/me/scan", label: "Scan gym QR", icon: ScanLine, tone: "bg-[#fdf1d8] text-[#a14a06]" },
-    { href: "/me/progress?add=1", label: "Log weight", icon: Scale, tone: "bg-coral-soft text-[#c94f33]" },
+    { href: "/me/scan", label: "Scan in", icon: ScanLine },
+    { href: "/me/nutrition", label: "Log food", icon: Salad },
+    { href: "/me/progress?add=1", label: "Weigh in", icon: Scale },
+    { href: "/me/equipment", label: "Equipment", icon: Boxes },
   ];
+  const workoutLabel = doneToday
+    ? "Done today"
+    : day && day.weekday !== null && day.weekday !== undefined && !isForToday(day, today)
+      ? `Next · ${WEEKDAYS[day.weekday]}`
+      : "Today's workout";
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       <div className="px-1">
-        <h1 className="text-[24px] font-semibold tracking-tight">Hi, {firstName} 👋</h1>
-        <p className="text-sm text-ink-muted">{doneToday ? "Great work today. Rest well!" : "Ready to crush your goals?"}</p>
+        <p className="text-[13px] text-ink-subtle">{formatDate(today)}</p>
+        <h1 className="mt-0.5 text-[26px] font-semibold tracking-tight">Hi, {firstName}</h1>
       </div>
+
+      {/* The next useful action: today's workout. */}
+      {plan && day ? (
+        <section aria-label={workoutLabel} className="surface relative overflow-hidden rounded-[var(--radius-card)] border">
+          {heroImage && (
+            // eslint-disable-next-line @next/next/no-img-element -- public-domain exercise photo
+            <img src={heroImage} alt="" className="h-36 w-full bg-white object-cover sm:h-44" />
+          )}
+          <div className="p-5">
+            <div className="text-[12px] font-semibold uppercase tracking-[0.08em] text-lime">{workoutLabel}</div>
+            <h2 className="mt-1 text-[21px] font-semibold leading-tight">{day.title}</h2>
+            <p className="tabular mt-1 text-[13px] text-ink-muted">
+              {estimateDayMinutes(day)} min · {day.exercises.length} exercises
+              {member.fitness.experienceLevel ? ` · ${LEVEL_LABELS[member.fitness.experienceLevel as ExperienceLevel] ?? ""}` : ""}
+            </p>
+            <Link
+              href={`/me/workouts?day=${encodeURIComponent(day.key)}`}
+              className="mt-4 inline-flex h-11 items-center gap-2 rounded-full bg-lime px-5 text-[14px] font-semibold text-lime-ink transition-colors hover:bg-lime-hover"
+            >
+              <Dumbbell className="size-4" /> {doneToday ? "Review workout" : "Start workout"}
+              <ChevronRight className="size-4" />
+            </Link>
+          </div>
+        </section>
+      ) : (
+        <Card>
+          <EmptyState icon={Dumbbell} title="No workout plan yet" description="Your trainer will share a plan here once it's ready." />
+        </Card>
+      )}
+
+      {/* At a glance: one strip, three numbers. */}
+      <section aria-label="This week" className="surface grid grid-cols-3 divide-x divide-line rounded-[var(--radius-card)] border">
+        <Stat label="Workouts" value={`${workoutsThisWeek}/${goal}`} hint="this week" />
+        <Stat label="Visits" value={String(visitsThisWeek)} hint={minutesThisWeek ? `${Math.floor(minutesThisWeek / 60)}h ${minutesThisWeek % 60}m in gym` : "this week"} />
+        <Stat label="Streak" value={String(attendance.streak)} hint={attendance.streak === 1 ? "day" : "days"} />
+      </section>
+
+      <nav aria-label="Shortcuts" className="grid grid-cols-4 gap-2">
+        {actions.map((a) => (
+          <Link key={a.label} href={a.href} className="group flex flex-col items-center gap-1.5 rounded-2xl py-2 text-center">
+            <span className="grid size-12 place-items-center rounded-full border border-line bg-surface text-ink transition-colors group-hover:border-lime group-hover:text-lime">
+              <a.icon className="size-5" />
+            </span>
+            <span className="text-[12px] font-medium text-ink-muted group-hover:text-ink">{a.label}</span>
+          </Link>
+        ))}
+      </nav>
+
+      <CrowdCard initial={crowd} timezone={ctx.gym.timezone} batch={member.batch === "any" ? null : `${BATCH_LABELS[member.batch]} · ${batchHoursLabel(member.batch, crowd.batches)}`} />
 
       {announcements.length > 0 && (
         <Card>
@@ -79,79 +133,6 @@ export default async function MemberHomePage() {
               items={announcements.slice(0, 3).map((a) => ({ id: a.id, title: a.title, body: a.body, audience: a.audience, pinned: a.pinned, createdByName: a.createdByName, createdAt: a.createdAt.toISOString(), expiresAt: a.expiresAt?.toISOString() ?? null }))}
             />
           </div>
-        </Card>
-      )}
-
-      <CrowdCard initial={crowd} timezone={ctx.gym.timezone} batch={member.batch === "any" ? null : `${BATCH_LABELS[member.batch]} · ${batchHoursLabel(member.batch, crowd.batches)}`} />
-
-      <Card>
-        <CardBody className="flex items-center gap-5">
-          <ProgressRing value={goal ? workoutsThisWeek / goal : 0} />
-          <div className="min-w-0 flex-1">
-            <div className="text-[15px] font-semibold">This week</div>
-            <dl className="mt-2 space-y-1.5 text-[13px]">
-              <Row dot="bg-mint" label="Workouts" value={`${workoutsThisWeek} / ${goal}`} />
-              <Row dot="bg-coral" label="Gym visits" value={String(visitsThisWeek)} />
-              <Row dot="bg-[#f2b84b]" label="Time in gym" value={minutesThisWeek ? `${Math.floor(minutesThisWeek / 60)}h ${minutesThisWeek % 60}m` : "—"} />
-              <Row dot="bg-[#8b74e0]" label="Day streak" value={String(attendance.streak)} />
-            </dl>
-          </div>
-        </CardBody>
-      </Card>
-
-      <Card>
-        <CardBody>
-          <div className="mb-3 flex items-baseline justify-between">
-            <h2 className="text-[15px] font-semibold">Weekly activity</h2>
-            <span className="text-[12px] text-ink-subtle">minutes at the gym</span>
-          </div>
-          <WeekBars days={week} />
-        </CardBody>
-      </Card>
-
-      <section aria-labelledby="quick-actions">
-        <h2 id="quick-actions" className="mb-2 px-1 text-[15px] font-semibold">
-          Quick actions
-        </h2>
-        <div className="grid grid-cols-2 gap-3">
-          {actions.map((a) => (
-            <Link key={a.label} href={a.href} className="glass flex items-center gap-3 rounded-2xl border p-3.5 transition-transform active:scale-[0.98]">
-              <span className={cn("grid size-10 shrink-0 place-items-center rounded-xl", a.tone)}>
-                <a.icon className="size-5" />
-              </span>
-              <span className="min-w-0 text-[14px] font-medium leading-tight">{a.label}</span>
-            </Link>
-          ))}
-        </div>
-      </section>
-
-      {plan && day ? (
-        <Link
-          href={`/me/workouts?day=${encodeURIComponent(day.key)}`}
-          className="relative block overflow-hidden rounded-[var(--radius-card)] bg-[linear-gradient(120deg,#f6e7dc,#e5f2ec)] p-5 shadow-[0_10px_30px_-14px_rgb(29_70_60/0.3)]"
-        >
-          {heroImage && (
-            // eslint-disable-next-line @next/next/no-img-element -- public-domain exercise photo
-            <img src={heroImage} alt="" className="absolute inset-y-0 right-0 h-full w-[46%] object-cover [mask-image:linear-gradient(to_right,transparent,black_45%)]" />
-          )}
-          <div className="relative max-w-[58%]">
-            <div className="text-[12px] font-medium uppercase tracking-wide text-lime">
-              {doneToday ? "Done today" : day.weekday !== null && day.weekday !== undefined && !isForToday(day, today) ? `Next · ${WEEKDAYS[day.weekday]}` : "Today's workout"}
-            </div>
-            <div className="mt-1 text-[20px] font-semibold leading-tight">{day.title}</div>
-            <div className="tabular mt-1 text-[13px] text-ink-muted">
-              {estimateDayMinutes(day)} min · {day.exercises.length} exercises
-              {member.fitness.experienceLevel ? ` · ${LEVEL_LABELS[member.fitness.experienceLevel as ExperienceLevel] ?? ""}` : ""}
-            </div>
-            <span className="mt-4 inline-grid size-10 place-items-center rounded-full bg-white text-ink shadow-sm" aria-hidden>
-              <ChevronRight className="size-5" />
-            </span>
-            <span className="sr-only">Open workout</span>
-          </div>
-        </Link>
-      ) : (
-        <Card>
-          <EmptyState icon={Dumbbell} title="No workout plan yet" description="Your trainer will share a plan here once it's ready." />
         </Card>
       )}
 
@@ -171,9 +152,9 @@ export default async function MemberHomePage() {
                 {daysLeft !== null && daysLeft >= 0 && <span className="tabular"> · {daysLeft === 0 ? "last day today" : `${daysLeft} day${daysLeft === 1 ? "" : "s"} left`}</span>}
               </p>
               {daysLeft !== null && daysLeft >= 0 && (
-                <div className="h-2 overflow-hidden rounded-full bg-[#e1ece7]" aria-hidden>
+                <div className="h-1.5 overflow-hidden rounded-full bg-sunken" aria-hidden>
                   <div
-                    className={cn("h-full rounded-full", daysLeft <= 7 ? "bg-coral" : "bg-mint")}
+                    className={cn("h-full rounded-full", daysLeft <= 7 ? "bg-warning" : "bg-lime")}
                     style={{ width: `${Math.min(100, Math.max(4, (daysLeft / Math.max(1, diffDays(current.startDate, current.validUntil))) * 100))}%` }}
                   />
                 </div>
@@ -183,7 +164,7 @@ export default async function MemberHomePage() {
             <p className="text-sm text-ink-muted">Visit the front desk to join or renew.</p>
           )}
           {home.outstandingPaise > 0 && (
-            <p className="flex items-center gap-2 rounded-xl border border-warning/25 bg-[#fdf1d8] px-3 py-2 text-[13px]">
+            <p className="flex items-center gap-2 rounded-xl border border-warning/30 bg-warning/10 px-3 py-2 text-[13px]">
               <IndianRupee className="size-4 shrink-0 text-warning" />
               <span>
                 <span className="tabular font-semibold">{formatINR(home.outstandingPaise)}</span> due. Please pay at the front desk.
@@ -194,6 +175,16 @@ export default async function MemberHomePage() {
       </Card>
 
       <CheckInQr memberId={member.id} memberCode={member.memberCode} memberName={member.fullName} canCheckIn={canCheckIn} />
+
+      <Card>
+        <CardBody>
+          <div className="mb-3 flex items-baseline justify-between">
+            <h2 className="text-[15px] font-semibold">Weekly activity</h2>
+            <span className="text-[12px] text-ink-subtle">minutes at the gym</span>
+          </div>
+          <WeekBars days={week} />
+        </CardBody>
+      </Card>
 
       <Updates
         items={home.notifications.items.map((n) => ({ id: n.id, title: n.title, body: n.body, link: n.link, read: Boolean(n.readAt), at: n.createdAt.toISOString() }))}
@@ -223,12 +214,12 @@ export default async function MemberHomePage() {
   );
 }
 
-function Row({ dot, label, value }: { dot: string; label: string; value: string }) {
+function Stat({ label, value, hint }: { label: string; value: string; hint: string }) {
   return (
-    <div className="flex items-center gap-2">
-      <span className={cn("size-2 shrink-0 rounded-full", dot)} aria-hidden />
-      <dt className="flex-1 text-ink-muted">{label}</dt>
-      <dd className="tabular font-semibold">{value}</dd>
+    <div className="min-w-0 px-3 py-4 text-center">
+      <div className="text-[12px] text-ink-subtle">{label}</div>
+      <div className="tabular mt-1 text-[22px] font-semibold leading-none">{value}</div>
+      <div className="mt-1 truncate text-[11.5px] text-ink-subtle">{hint}</div>
     </div>
   );
 }

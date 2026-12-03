@@ -205,7 +205,7 @@ function AddFoodDialog({ day, aiAvailable, onClose }: { day: string; aiAvailable
             </div>
           ) : (
             <div className="grid grid-cols-2 gap-2">
-              <Button variant="secondary" className="h-20 flex-col gap-1.5" loading={busy === "photo"} onClick={() => fileRef.current?.click()}>
+              <Button variant="secondary" className="h-20 flex-col gap-1.5 rounded-2xl" loading={busy === "photo"} onClick={() => fileRef.current?.click()}>
                 <Camera /> Take or choose a photo
               </Button>
               <div className="flex h-20 flex-col items-center justify-center gap-1 rounded-2xl border border-dashed border-line px-3 text-center text-[12.5px] text-ink-muted">

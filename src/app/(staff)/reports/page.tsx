@@ -42,7 +42,7 @@ export default async function ReportsPage({ searchParams }: PageProps<"/reports"
         <StatCard label="Total members" value={r.members.total} icon={Users} />
         <StatCard label="Active memberships" value={r.members.active} icon={UserCheck} tone="lime" hint={`${r.members.expiring} expiring soon`} />
         <StatCard label="Expired" value={r.members.expired} icon={UserX} tone={r.members.expired ? "danger" : "default"} hint={`${r.members.noMembership} with no plan`} />
-        <StatCard label="Outstanding dues" value={formatINR(r.revenue.outstanding)} icon={Wallet} tone={r.revenue.outstanding ? "warning" : "default"} hint={`${r.revenue.membersWithDues} members`} />
+        <StatCard label="Outstanding dues" value={formatINR(r.revenue.outstanding)} icon={Wallet} tone={r.revenue.outstanding ? "warning" : "default"} hint={`${r.revenue.membersWithDues} member${r.revenue.membersWithDues === 1 ? "" : "s"}`} />
       </div>
 
       <h2 className="mb-3 text-[12px] font-medium uppercase tracking-[0.1em] text-ink-subtle">In this period</h2>

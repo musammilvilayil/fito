@@ -77,7 +77,7 @@ export function GymFinder({ backHref, memberOf }: { backHref: string | null; mem
         <p className="py-6 text-center text-sm text-ink-muted">No gyms found. Check the spelling, or ask your gym for an invite link.</p>
       ) : (
         <ul
-          className={cn("divide-y divide-line overflow-hidden rounded-2xl border border-line bg-white/60 transition-opacity", shownFor !== q && "pointer-events-none opacity-50")}
+          className={cn("divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface transition-opacity", shownFor !== q && "pointer-events-none opacity-50")}
           aria-busy={shownFor !== q}
         >
           {gyms.map((g) => (

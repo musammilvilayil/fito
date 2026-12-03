@@ -12,7 +12,7 @@ export function Menu({ trigger, children, align = "end" }: { trigger: ReactNode;
         <M.Content
           align={align}
           sideOffset={6}
-          className="glass-strong z-50 min-w-[210px] rounded-2xl border p-1.5 data-[state=open]:animate-fade-in"
+          className="surface-float z-50 min-w-[210px] rounded-2xl border p-1.5 text-ink data-[state=open]:animate-fade-in"
         >
           {children}
         </M.Content>
@@ -38,7 +38,7 @@ export function MenuItem({
       onSelect={onSelect}
       className={cn(
         "flex cursor-pointer items-center gap-2 rounded-xl px-2.5 py-2 text-[13px] outline-none [&_svg]:size-4",
-        danger ? "text-danger data-[highlighted]:bg-danger/10" : "text-ink data-[highlighted]:bg-[rgb(29_56_50/0.06)]",
+        danger ? "text-danger data-[highlighted]:bg-danger/10" : "text-ink data-[highlighted]:bg-hover",
         "data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
       )}
     >

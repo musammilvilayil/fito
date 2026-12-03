@@ -16,10 +16,11 @@ import { cn } from "@/lib/cn";
  */
 export type LinePoint = { date: string; label: string; value: number };
 
-const LINE = "#1f9d7a";
-const LATEST = "#e8664a";
-const GRID = "#e1e8e5";
-const SURFACE = "#ffffff";
+// Theme colours (CSS variables), applied through style so they follow light/dark.
+const LINE = "var(--color-mint)";
+const LATEST = "var(--color-coral)";
+const GRID = "var(--color-line)";
+const SURFACE = "var(--color-surface)";
 
 function niceRange(min: number, max: number): { lo: number; hi: number; step: number } {
   const span = Math.max(max - min, Math.abs(max) * 0.04, 1);
@@ -126,7 +127,7 @@ export function LineChart({
           >
             {ticks.map((t) => (
               <g key={t}>
-                <line x1={plotLeft} x2={width} y1={y(t)} y2={y(t)} stroke={GRID} strokeWidth={1} shapeRendering="crispEdges" />
+                <line x1={plotLeft} x2={width} y1={y(t)} y2={y(t)} style={{ stroke: GRID }} strokeWidth={1} shapeRendering="crispEdges" />
                 <text x={axisW - 4} y={y(t)} dy="0.32em" textAnchor="end" className="tabular fill-ink-subtle text-[11px]">
                   {formatValue(t)}
                 </text>
@@ -139,13 +140,13 @@ export function LineChart({
                 </text>
               ) : null,
             )}
-            <path d={area} fill={LINE} opacity={0.1} />
-            <path d={line} fill="none" stroke={LINE} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
-            {a && <line x1={a.px} x2={a.px} y1={padTop} y2={y(lo)} stroke="#b6c4bf" strokeWidth={1} pointerEvents="none" />}
-            {a && a !== last && <circle cx={a.px} cy={a.py} r={4} fill={LINE} stroke={SURFACE} strokeWidth={2} />}
+            <path d={area} style={{ fill: LINE }} opacity={0.12} />
+            <path d={line} fill="none" style={{ stroke: LINE }} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+            {a && <line x1={a.px} x2={a.px} y1={padTop} y2={y(lo)} style={{ stroke: "var(--color-line-strong)" }} strokeWidth={1} pointerEvents="none" />}
+            {a && a !== last && <circle cx={a.px} cy={a.py} r={4} style={{ fill: LINE, stroke: SURFACE }} strokeWidth={2} />}
             {last && (
               <>
-                <circle cx={last.px} cy={last.py} r={4} fill={LATEST} stroke={SURFACE} strokeWidth={2} />
+                <circle cx={last.px} cy={last.py} r={4} style={{ fill: LATEST, stroke: SURFACE }} strokeWidth={2} />
                 <text x={last.px + 9} y={last.py} dy="0.32em" className="tabular fill-ink text-[12px] font-semibold">
                   {formatValue(last.value)}
                 </text>

@@ -6,7 +6,8 @@ import { Logo } from "@/components/brand";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { formatPhone } from "@/shared/phone";
 import { hasSwitchPin } from "@/server/auth/device-accounts";
-import { getSession, homePathFor } from "@/server/auth/page";
+import { currentTheme, getSession, homePathFor } from "@/server/auth/page";
+import { ThemeScope } from "@/components/theme-scope";
 import { listSessions } from "@/server/auth/session";
 import { ChangePasswordForm } from "./change-password-form";
 import { DeviceSecurity } from "./device-security";
@@ -23,33 +24,51 @@ export default async function AccountPage() {
   const [locked, devices, prefs] = await Promise.all([
     hasSwitchPin(session),
     listSessions(session),
-    withScope({ userId: session.user.id }, (tx) => getNotificationPrefs(tx, session.user.id)),
+    withScope({ userId: session.user.id }, (tx) =>
+      getNotificationPrefs(tx, session.user.id),
+    ),
   ]);
   return (
-    <div className="mx-auto max-w-xl px-4 py-6 sm:py-10">
-      <div className="mb-8 flex items-center justify-between">
-        <Logo href={home} size="sm" />
-        <Link href={home} className="inline-flex items-center gap-1.5 text-sm text-ink-muted hover:text-ink">
-          <ArrowLeft className="size-4" /> Back
-        </Link>
+    <ThemeScope theme={await currentTheme()}>
+      <div className="mx-auto max-w-xl px-4 py-6 sm:py-10">
+        <div className="mb-8 flex items-center justify-between">
+          <Logo href={home} size="sm" />
+          <Link
+            href={home}
+            className="inline-flex items-center gap-1.5 text-sm text-ink-muted hover:text-ink"
+          >
+            <ArrowLeft className="size-4" /> Back
+          </Link>
+        </div>
+        <h1 className="mb-6 text-2xl font-semibold tracking-tight">
+          Your account
+        </h1>
+        <Card className="mb-6">
+          <CardHeader title="Profile" />
+          <CardBody className="space-y-3 text-sm">
+            <Row label="Name" value={session.user.fullName} />
+            <Row
+              label="Phone"
+              value={session.user.phone ? formatPhone(session.user.phone) : "—"}
+            />
+            <Row label="Email" value={session.user.email ?? "—"} />
+            <p className="pt-2 text-[12.5px] text-ink-subtle">
+              To change these details, ask your gym owner or front desk.
+            </p>
+          </CardBody>
+        </Card>
+        <NotificationSettings initial={prefs} />
+        <DeviceSecurity
+          locked={locked}
+          devices={devices.map((d) => ({
+            ...d,
+            createdAt: d.createdAt.toISOString(),
+            lastSeenAt: d.lastSeenAt.toISOString(),
+          }))}
+        />
+        <ChangePasswordForm />
       </div>
-      <h1 className="mb-6 text-2xl font-semibold tracking-tight">Your account</h1>
-      <Card className="mb-6">
-        <CardHeader title="Profile" />
-        <CardBody className="space-y-3 text-sm">
-          <Row label="Name" value={session.user.fullName} />
-          <Row label="Phone" value={session.user.phone ? formatPhone(session.user.phone) : "—"} />
-          <Row label="Email" value={session.user.email ?? "—"} />
-          <p className="pt-2 text-[12.5px] text-ink-subtle">To change these details, ask your gym owner or front desk.</p>
-        </CardBody>
-      </Card>
-      <NotificationSettings initial={prefs} />
-      <DeviceSecurity
-        locked={locked}
-        devices={devices.map((d) => ({ ...d, createdAt: d.createdAt.toISOString(), lastSeenAt: d.lastSeenAt.toISOString() }))}
-      />
-      <ChangePasswordForm />
-    </div>
+    </ThemeScope>
   );
 }
 

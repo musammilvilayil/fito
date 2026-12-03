@@ -6,6 +6,7 @@ import { availableWorkspaces } from "../modules/business/service";
 import { listDeviceAccounts, parseSaved } from "./device-accounts";
 import { resolveGymContext, type GymContext } from "./context";
 import { resolveSession, SESSION_COOKIE } from "./session";
+import { themeForRole, type Theme } from "@/shared/theme";
 
 /** Session for the current page request (memoised per request). */
 export const getSession = cache(async () => {
@@ -88,4 +89,12 @@ export async function homePathFor(): Promise<string> {
   if (resolution.kind === "none") return ws.business ? "/partner" : ws.platform ? "/platform" : "/welcome";
   if (resolution.kind === "select") return "/select-gym";
   return resolution.ctx.role === "member" ? "/me" : "/dashboard";
+}
+
+/** Theme for pages shared by every workspace (account settings). */
+export async function currentTheme(): Promise<Theme> {
+  const session = await getSession();
+  const resolution = await getResolution();
+  if (!session || session.workspace === "platform" || session.workspace === "partner") return "light";
+  return resolution?.kind === "ok" ? themeForRole(resolution.ctx.role) : "dark";
 }

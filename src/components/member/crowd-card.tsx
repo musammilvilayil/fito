@@ -22,9 +22,9 @@ export type CrowdData = {
 const LEVEL: Record<CrowdData["level"], { label: string; tone: string; bar: string }> = {
   empty: { label: "Empty", tone: "bg-lime-soft text-lime", bar: "bg-mint" },
   quiet: { label: "Quiet", tone: "bg-lime-soft text-lime", bar: "bg-mint" },
-  moderate: { label: "Moderate", tone: "bg-[#fdf1d8] text-warning", bar: "bg-[#f2b84b]" },
-  busy: { label: "Busy", tone: "bg-coral-soft text-[#b4462e]", bar: "bg-coral" },
-  very_busy: { label: "Very busy", tone: "bg-coral-soft text-[#b4462e]", bar: "bg-coral" },
+  moderate: { label: "Moderate", tone: "bg-warning/12 text-warning", bar: "bg-gold" },
+  busy: { label: "Busy", tone: "bg-danger/10 text-danger", bar: "bg-coral" },
+  very_busy: { label: "Very busy", tone: "bg-danger/10 text-danger", bar: "bg-danger" },
 };
 
 const hourLabel = (h: number) => `${((h + 11) % 12) + 1} ${h < 12 ? "am" : "pm"}`;
@@ -96,7 +96,7 @@ export function CrowdCard({ initial, timezone, batch = null }: { initial: CrowdD
               {data.inside === 1 ? "person" : "people"} inside · room for about {data.capacity}
             </span>
           </div>
-          <div className="mt-2 h-2 overflow-hidden rounded-full bg-[#e1ece7]" aria-hidden>
+          <div className="mt-2 h-2 overflow-hidden rounded-full bg-sunken" aria-hidden>
             <div className={cn("h-full rounded-full transition-[width]", level.bar)} style={{ width: `${Math.max(pct, data.inside ? 4 : 0)}%` }} />
           </div>
         </div>
