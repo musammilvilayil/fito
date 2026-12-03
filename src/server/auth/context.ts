@@ -1,11 +1,17 @@
 import "server-only";
-import { and, eq } from "drizzle-orm";
 import { ROLE_PERMISSIONS, type Permission, type Role, type StaffRole } from "@/shared/permissions";
-import { gymStaff, gyms, members, type GymSettings } from "../db/schema";
-import { withScope, type Tx } from "../db/tx";
+import { withScope, type Tx } from "../db/scope";
+import type { GymSettings } from "../db/types";
 import { forbidden } from "../errors";
 import type { SessionInfo, SessionUser } from "./session";
 
+export type { GymSettings };
+
+/**
+ * A place the person can work in: a gym where they are staff, or the one gym
+ * where they are a member. A member account belongs to one gym at a time;
+ * moving gyms goes through Gym Transfer, not switching.
+ */
 export type GymMembership = {
   gymId: string;
   gymName: string;
@@ -42,30 +48,38 @@ export type ContextResolution =
 
 const ROLE_RANK: Record<Role, number> = { owner: 0, manager: 1, trainer: 2, receptionist: 3, member: 4 };
 
-/** All gyms the user belongs to, as staff (active) or as a member. */
+/**
+ * All gyms the user can act in: active staff roles, plus their member record.
+ * This is a cross-gym lookup by the person's own user id (like the old
+ * "user_id = app_user_id()" policies), so it reads without a gym scope.
+ */
 export async function listMemberships(tx: Tx, userId: string): Promise<GymMembership[]> {
-  const staffRows = await tx
-    .select({ gymId: gymStaff.gymId, gymName: gyms.name, role: gymStaff.role, staffId: gymStaff.id })
-    .from(gymStaff)
-    .innerJoin(gyms, eq(gyms.id, gymStaff.gymId))
-    .where(and(eq(gymStaff.userId, userId), eq(gymStaff.status, "active")));
+  const staffRows = await tx.unscoped("gymStaff").find({ userId, status: "active" }, { projection: { gymId: 1, role: 1 } }).toArray();
   const memberRows = await tx
-    .select({ gymId: members.gymId, gymName: gyms.name, memberId: members.id })
-    .from(members)
-    .innerJoin(gyms, eq(gyms.id, members.gymId))
-    .where(eq(members.userId, userId));
+    .unscoped("members")
+    .find({ userId, transferredOutAt: null }, { projection: { gymId: 1 } })
+    .toArray();
+  const gymIds = [...new Set([...staffRows.map((s) => s.gymId), ...memberRows.map((m) => m.gymId)])];
+  if (gymIds.length === 0) return [];
+  const gymNames = new Map(
+    (await tx.gyms.find({ _id: { $in: gymIds } }, { projection: { name: 1 } }).toArray()).map((g) => [g._id, g.name]),
+  );
 
   const byGym = new Map<string, GymMembership>();
   for (const s of staffRows) {
+    const gymName = gymNames.get(s.gymId);
+    if (!gymName) continue;
     const existing = byGym.get(s.gymId);
     if (!existing || ROLE_RANK[s.role as StaffRole] < ROLE_RANK[existing.role]) {
-      byGym.set(s.gymId, { gymId: s.gymId, gymName: s.gymName, role: s.role, staffId: s.staffId, memberId: null });
+      byGym.set(s.gymId, { gymId: s.gymId, gymName, role: s.role, staffId: s._id, memberId: null });
     }
   }
   for (const m of memberRows) {
+    const gymName = gymNames.get(m.gymId);
+    if (!gymName) continue;
     const existing = byGym.get(m.gymId);
-    if (existing) existing.memberId = m.memberId;
-    else byGym.set(m.gymId, { gymId: m.gymId, gymName: m.gymName, role: "member", staffId: null, memberId: m.memberId });
+    if (existing) existing.memberId = m._id;
+    else byGym.set(m.gymId, { gymId: m.gymId, gymName, role: "member", staffId: null, memberId: m._id });
   }
   return [...byGym.values()].sort((a, b) => a.gymName.localeCompare(b.gymName));
 }
@@ -73,12 +87,9 @@ export async function listMemberships(tx: Tx, userId: string): Promise<GymMember
 /**
  * Picks the gym for this request: an explicitly requested gym (X-Gym-Id
  * header from the mobile app), else the session's active gym, else the only
- * gym. With several gyms and no choice yet, the user must pick one.
+ * gym. Staff who work in several gyms choose one.
  */
-export async function resolveGymContext(
-  session: SessionInfo,
-  requestedGymId?: string | null,
-): Promise<ContextResolution> {
+export async function resolveGymContext(session: SessionInfo, requestedGymId?: string | null): Promise<ContextResolution> {
   return withScope({ userId: session.user.id }, async (tx) => {
     const memberships = await listMemberships(tx, session.user.id);
     if (memberships.length === 0) return { kind: "none" } as const;
@@ -93,17 +104,10 @@ export async function resolveGymContext(
     if (!chosen && memberships.length === 1) chosen = memberships[0];
     if (!chosen) return { kind: "select", memberships } as const;
 
-    const [gym] = await tx
-      .select({
-        id: gyms.id,
-        name: gyms.name,
-        slug: gyms.slug,
-        timezone: gyms.timezone,
-        receiptPrefix: gyms.receiptPrefix,
-        settings: gyms.settings,
-      })
-      .from(gyms)
-      .where(eq(gyms.id, chosen.gymId));
+    const gym = await tx.gyms.findOne(
+      { _id: chosen.gymId },
+      { projection: { name: 1, slug: 1, timezone: 1, receiptPrefix: 1, settings: 1 } },
+    );
     if (!gym) return { kind: "select", memberships } as const;
 
     return {
@@ -111,7 +115,7 @@ export async function resolveGymContext(
       ctx: {
         user: session.user,
         sessionId: session.sessionId,
-        gym,
+        gym: { id: gym._id, name: gym.name, slug: gym.slug, timezone: gym.timezone, receiptPrefix: gym.receiptPrefix, settings: gym.settings ?? {} },
         role: chosen.role,
         staffId: chosen.staffId,
         memberId: chosen.memberId,

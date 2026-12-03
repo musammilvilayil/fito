@@ -12,9 +12,12 @@
  *
  * Run it with `npm run db:seed-demo` (see scripts/seed-demo.ts).
  */
-import { Pool } from "pg";
+import { randomUUID } from "node:crypto";
 import { inGym, resolveGymContext } from "../src/server/auth/context";
 import { resolveSession } from "../src/server/auth/session";
+import { mongoDb } from "../src/server/db/mongo";
+import type { AttendanceDoc, ProgressEntryDoc, WorkoutLogDoc } from "../src/server/db/types";
+import { localHourOf } from "../src/server/modules/gym-time";
 import { registerGymOwner, acceptInvite } from "../src/server/modules/auth/service";
 import { addEquipment } from "../src/server/modules/equipment/service";
 import { updateGymProfile, updateGymSettings } from "../src/server/modules/gyms/service";
@@ -32,6 +35,7 @@ import { equipmentAddSchema } from "../src/shared/schemas/equipment";
 import { gymProfileSchema, gymSettingsSchema, staffInviteSchema } from "../src/shared/schemas/gym";
 import { memberCreateSchema } from "../src/shared/schemas/member";
 import { fitnessProfileSchema } from "../src/shared/schemas/workout";
+import { deleteGyms, deleteOrphanUsers } from "./lib/db-tasks";
 
 export const OWNER_EMAIL = "demo.owner@example.com";
 export const TRAINER_EMAIL = "demo.trainer@example.com";
@@ -87,12 +91,12 @@ const PLANS: Record<PlanKey, { name: string; months: number; price: string; admi
 const PRICE_PAISE = (k: PlanKey) => Number(PLANS[k].price) * 100;
 const ADMISSION_PAISE = (k: PlanKey) => Number(PLANS[k].admission) * 100;
 
-export type DemoOptions = { name: string; owner: string; password: string; adminUrl: string };
+export type DemoOptions = { name: string; owner: string; password: string };
 
 export async function seedDemo(opts: DemoOptions) {
   seed = 20261115;
-  const admin = new Pool({ connectionString: opts.adminUrl, max: 2 });
-  const q = (text: string, params: unknown[] = []) => admin.query(text, params);
+  // Direct database access for clean-up and bulk history (no request scope).
+  const db = await mongoDb();
   const TZ = "Asia/Kolkata";
   const today = todayIn(TZ);
   const windowStart = addDays(today, -DAYS);
@@ -104,33 +108,18 @@ export async function seedDemo(opts: DemoOptions) {
     return r.ctx;
   };
 
-  try {
+  {
   /* ----- 1. remove the previous demo gym (only gyms flagged as demo) */
-  const old = await q(`select id from gyms where settings->>'demo' = 'true'`);
-  const oldIds = old.rows.map((r) => r.id as string);
-  if (oldIds.length) {
-    const users = await q(
-      `select user_id from gym_staff where gym_id = any($1) and user_id is not null
-       union select user_id from members where gym_id = any($1) and user_id is not null`,
-      [oldIds],
-    );
-    await q(`delete from gyms where id = any($1)`, [oldIds]);
-    const userIds = users.rows.map((r) => r.user_id as string);
-    // Only delete accounts that don't belong to any other gym.
-    await q(
-      `delete from users u where (u.id = any($1) or lower(u.email) = any($2))
-         and not exists (select 1 from gym_staff s where s.user_id = u.id)
-         and not exists (select 1 from members m where m.user_id = u.id)`,
-      [userIds, [OWNER_EMAIL, TRAINER_EMAIL, MEMBER_EMAIL, DESK_EMAIL]],
-    );
-  } else {
-    await q(
-      `delete from users u where lower(u.email) = any($1)
-         and not exists (select 1 from gym_staff s where s.user_id = u.id)
-         and not exists (select 1 from members m where m.user_id = u.id)`,
-      [[OWNER_EMAIL, TRAINER_EMAIL, MEMBER_EMAIL, DESK_EMAIL]],
-    );
-  }
+  const oldIds = (await db.collection<{ _id: string }>("gyms").find({ "settings.demo": true }, { projection: { _id: 1 } }).toArray()).map((g) => g._id);
+  const userIds = oldIds.length
+    ? [
+        ...(await db.collection("gymStaff").distinct("userId", { gymId: { $in: oldIds }, userId: { $type: "string" } })),
+        ...(await db.collection("members").distinct("userId", { gymId: { $in: oldIds }, userId: { $type: "string" } })),
+      ]
+    : [];
+  await deleteGyms(db, oldIds);
+  // Only delete accounts that don't belong to any other gym.
+  await deleteOrphanUsers(db, { ids: userIds as string[], emails: [OWNER_EMAIL, TRAINER_EMAIL, MEMBER_EMAIL, DESK_EMAIL] });
 
   /* ----- 2. gym, owner, settings, trainer, plans */
   const reg = await registerGymOwner(
@@ -148,7 +137,7 @@ export async function seedDemo(opts: DemoOptions) {
   let owner = await contextFor(reg.token!);
   const gymId = owner.gym.id;
   // Flag it first, so a failed run is still cleaned up next time.
-  await q(`update gyms set settings = settings || '{"demo": true}'::jsonb where id = $1`, [gymId]);
+  await db.collection("gyms").updateOne({ _id: gymId as never }, { $set: { "settings.demo": true } });
 
   await inGym(owner, (tx) =>
     updateGymProfile(
@@ -385,24 +374,29 @@ export async function seedDemo(opts: DemoOptions) {
   // Freezes on a few current memberships, and two members who left.
   const freezeReasons = ["Travelling to Dubai for work", "Recovering from a minor surgery", "University exams"];
   for (const p of people.filter((x) => x.freeze)) {
-    const cur = await q(`select id, start_date::text as s from memberships where member_id = $1 and start_date <= $2 and end_date >= $2 order by start_date desc limit 1`, [p.id, today]);
-    if (!cur.rows[0]) continue;
-    const from = [addDays(today, -int(4, 18)), cur.rows[0].s as string].sort().pop()!;
-    await inGym(owner, (tx) => freezeMembership(tx, owner, cur.rows[0].id, freezeSchema.parse({ startDate: from, reason: freezeReasons.shift() })));
+    const cur = await db
+      .collection<{ _id: string; startDate: string }>("memberships")
+      .findOne({ gymId, memberId: p.id, startDate: { $lte: today }, endDate: { $gte: today } }, { sort: { startDate: -1 } });
+    if (!cur) continue;
+    const from = [addDays(today, -int(4, 18)), cur.startDate].sort().pop()!;
+    await inGym(owner, (tx) => freezeMembership(tx, owner, cur._id, freezeSchema.parse({ startDate: from, reason: freezeReasons.shift() })));
   }
   for (const p of people.filter((x) => x.deactivate)) {
     await inGym(owner, (tx) => setMemberStatus(tx, owner, p.id!, "inactive"));
-    await q(`update members set notes = 'Moved to Bengaluru for work.' where id = $1`, [p.id]);
+    await db.collection("members").updateOne({ _id: p.id as never }, { $set: { notes: "Moved to Bengaluru for work." } });
   }
 
   /* ----- 5. check-ins over the last 60 days */
-  const ms = await q(`select member_id, start_date::text as s, end_date::text as e, frozen_since::text as f from memberships where gym_id = $1 and state = 'active'`, [gymId]);
+  const ms = await db
+    .collection<{ memberId: string; startDate: string; endDate: string; frozenSince: string | null }>("memberships")
+    .find({ gymId, state: "active" })
+    .toArray();
   const periods = new Map<string, { s: string; e: string; f: string | null }[]>();
-  for (const r of ms.rows) periods.set(r.member_id, [...(periods.get(r.member_id) ?? []), { s: r.s, e: r.e, f: r.f }]);
+  for (const r of ms) periods.set(r.memberId, [...(periods.get(r.memberId) ?? []), { s: r.startDate, e: r.endDate, f: r.frozenSince }]);
   const ownerUserId = owner.user.id;
-  const memberUserId = (await q(`select user_id from members where id = $1`, [demoMember.id])).rows[0].user_id as string;
+  const memberUserId = (await db.collection<{ userId: string }>("members").findOne({ _id: demoMember.id as never }))!.userId;
   const now = new Date();
-  const visits: unknown[][] = [];
+  const visits: AttendanceDoc[] = [];
   const visitDays = new Map<string, string[]>();
   const at = (date: string, minutes: number) => new Date(`${date}T${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}:00+05:30`);
   for (const p of people) {
@@ -427,15 +421,24 @@ export async function seedDemo(opts: DemoOptions) {
       const outAt = new Date(inAt.getTime() + stay * 60_000);
       const selfScan = p === demoMember;
       const checkedOut = outAt < now && (selfScan || chance(0.85));
-      visits.push([gymId, p.id, inAt, d, checkedOut ? outAt : null, selfScan || chance(0.86) ? "qr" : "manual", selfScan ? memberUserId : chance(0.8) ? desk.user.id : ownerUserId]);
+      visits.push({
+        _id: randomUUID(),
+        gymId,
+        memberId: p.id!,
+        checkInAt: inAt,
+        checkInDate: d,
+        checkInHour: localHourOf(inAt, TZ),
+        checkOutAt: checkedOut ? outAt : null,
+        method: selfScan || chance(0.86) ? "qr" : "manual",
+        overrideReason: null,
+        recordedByUserId: selfScan ? memberUserId : chance(0.8) ? desk.user.id : ownerUserId,
+        selfScan,
+        createdAt: inAt,
+      });
       visitDays.set(p.id!, [...(visitDays.get(p.id!) ?? []), d]);
     }
   }
-  for (let i = 0; i < visits.length; i += 500) {
-    const chunk = visits.slice(i, i + 500);
-    const values = chunk.map((_, j) => `($${j * 7 + 1}, $${j * 7 + 2}, $${j * 7 + 3}, $${j * 7 + 4}, $${j * 7 + 5}, $${j * 7 + 6}, $${j * 7 + 7})`).join(",");
-    await q(`insert into attendance (gym_id, member_id, check_in_at, check_in_date, check_out_at, method, recorded_by_user_id) values ${values}`, chunk.flat());
-  }
+  for (let i = 0; i < visits.length; i += 1000) await db.collection<AttendanceDoc>("attendance").insertMany(visits.slice(i, i + 1000));
 
   /* ----- 6. fitness profiles, workout plans, logs and weigh-ins */
   const goals = ["weight_loss", "muscle_gain", "general_fitness", "strength", "body_recomposition", "endurance"] as const;
@@ -474,87 +477,109 @@ export async function seedDemo(opts: DemoOptions) {
     const approved = p === demoMember ? addDays(p.joinedOn, 3) : [addDays(today, -int(10, 45)), p.joinedOn].sort().pop()!;
     planDates.set(p.id!, approved);
     const ts = at(approved, 19 * 60 + int(0, 120));
-    await q(`update workout_plans set created_at = $2, updated_at = $2, approved_at = $2 where id = $1`, [g.planId, ts]);
-    await q(`update workout_plan_versions set created_at = $2 where plan_id = $1`, [g.planId, ts]);
+    await db.collection("workoutPlans").updateOne({ _id: g.planId as never }, { $set: { createdAt: ts, updatedAt: ts, approvedAt: ts } });
+    await db.collection("workoutPlanVersions").updateMany({ planId: g.planId }, { $set: { createdAt: ts } });
   }
   for (const p of pending) {
     const g = await generatePlan(trainer, { memberId: p.id!, mode: "template", instructions: null });
     const ts = at(addDays(today, -int(1, 3)), 18 * 60 + int(0, 180));
-    await q(`update workout_plans set created_at = $2, updated_at = $2 where id = $1`, [g.planId, ts]);
-    await q(`update workout_plan_versions set created_at = $2 where plan_id = $1`, [g.planId, ts]);
+    await db.collection("workoutPlans").updateOne({ _id: g.planId as never }, { $set: { createdAt: ts, updatedAt: ts } });
+    await db.collection("workoutPlanVersions").updateMany({ planId: g.planId }, { $set: { createdAt: ts } });
   }
 
   // Workout logs on gym days after the plan was approved.
-  const planRows = await q(
-    `select p.id, p.member_id, v.content from workout_plans p join workout_plan_versions v on v.plan_id = p.id and v.version = p.current_version
-     where p.gym_id = $1 and p.status = 'active'`,
-    [gymId],
-  );
-  const logs: unknown[][] = [];
-  for (const r of planRows.rows) {
-    const days = (r.content.days ?? []) as { key: string; exercises: { exerciseId: string; reps: string }[] }[];
+  const activePlans = await db
+    .collection<{ _id: string; memberId: string; currentVersion: number }>("workoutPlans")
+    .find({ gymId, status: "active" })
+    .toArray();
+  const logs: WorkoutLogDoc[] = [];
+  for (const plan of activePlans) {
+    const version = await db.collection<{ content: { days?: unknown[] } }>("workoutPlanVersions").findOne({ gymId, planId: plan._id, version: plan.currentVersion });
+    const days = (version?.content.days ?? []) as { key: string; exercises: { exerciseId: string; reps: string }[] }[];
     if (!days.length) continue;
     let next = 0;
-    for (const d of visitDays.get(r.member_id) ?? []) {
-      if (d < (planDates.get(r.member_id) ?? today) || !chance(0.75)) continue;
+    for (const d of visitDays.get(plan.memberId) ?? []) {
+      if (d < (planDates.get(plan.memberId) ?? today) || !chance(0.75)) continue;
       const day = days[next++ % days.length]!;
       const entries = day.exercises.map((e) => ({
         exerciseId: e.exerciseId,
         done: chance(0.88),
         weightKg: /s|sec|min/i.test(e.reps) || chance(0.35) ? null : pick([5, 7.5, 10, 12.5, 15, 20, 25, 30, 40, 50]),
       }));
-      logs.push([gymId, r.member_id, r.id, 1, day.key, d, JSON.stringify(entries), entries.filter((e) => e.done).length, entries.length, int(2, 4), chance(0.15) ? pick(["Felt strong today", "Short on time", "Shoulder a bit tight", "New personal best!"]) : null]);
+      const loggedAt = at(d, 20 * 60);
+      logs.push({
+        _id: randomUUID(),
+        gymId,
+        memberId: plan.memberId,
+        planId: plan._id,
+        planVersion: plan.currentVersion,
+        dayKey: day.key,
+        performedOn: d,
+        entries,
+        completedExercises: entries.filter((e) => e.done).length,
+        totalExercises: entries.length,
+        difficulty: int(2, 4),
+        notes: chance(0.15) ? pick(["Felt strong today", "Short on time", "Shoulder a bit tight", "New personal best!"]) : null,
+        createdAt: loggedAt,
+        updatedAt: loggedAt,
+      });
     }
   }
-  for (let i = 0; i < logs.length; i += 300) {
-    const chunk = logs.slice(i, i + 300);
-    const values = chunk.map((_, j) => `(${Array.from({ length: 11 }, (__, k) => `$${j * 11 + k + 1}`).join(", ")})`).join(",");
-    await q(
-      `insert into workout_logs (gym_id, member_id, plan_id, plan_version, day_key, performed_on, entries, completed_exercises, total_exercises, difficulty, notes) values ${values}`,
-      chunk.flat(),
-    );
-  }
+  for (let i = 0; i < logs.length; i += 1000) await db.collection<WorkoutLogDoc>("workoutLogs").insertMany(logs.slice(i, i + 1000));
 
   // Weigh-ins every two weeks for coached members.
-  const progress: unknown[][] = [];
+  const progress: ProgressEntryDoc[] = [];
   for (const p of coached) {
     const goal = goalOf.get(p.id!) ?? "general_fitness";
     let weight = p.gender === "male" ? int(62, 96) : int(48, 80);
     const trend = goal === "weight_loss" ? -0.6 : goal === "muscle_gain" ? 0.35 : goal === "body_recomposition" ? -0.25 : -0.1;
     let waist = p.gender === "male" ? int(80, 102) : int(68, 92);
     for (let d = [windowStart, p.joinedOn].sort().pop()!; d <= today; d = addDays(d, 14)) {
-      progress.push([gymId, p.id, d, (weight + (rand() - 0.5) * 0.6).toFixed(1), chance(0.5) ? JSON.stringify({ waistCm: Math.round(waist) }) : null, trainer.user.id]);
+      progress.push({
+        _id: randomUUID(),
+        gymId,
+        memberId: p.id!,
+        recordedOn: d,
+        weightKg: Math.round((weight + (rand() - 0.5) * 0.6) * 10) / 10,
+        bodyFatPct: null,
+        measurements: chance(0.5) ? { waistCm: Math.round(waist) } : null,
+        notes: null,
+        recordedByUserId: trainer.user.id,
+        createdAt: at(d, 8 * 60),
+      });
       weight += trend + (rand() - 0.5) * 0.3;
       waist += trend * 0.6;
     }
   }
-  for (let i = 0; i < progress.length; i += 300) {
-    const chunk = progress.slice(i, i + 300);
-    const values = chunk.map((_, j) => `($${j * 6 + 1}, $${j * 6 + 2}, $${j * 6 + 3}, $${j * 6 + 4}, $${j * 6 + 5}, $${j * 6 + 6})`).join(",");
-    await q(`insert into progress_entries (gym_id, member_id, recorded_on, weight_kg, measurements, recorded_by_user_id) values ${values}`, chunk.flat());
-  }
+  for (let i = 0; i < progress.length; i += 1000) await db.collection<ProgressEntryDoc>("progressEntries").insertMany(progress.slice(i, i + 1000));
 
   /* ----- 7. tidy timestamps, notifications and sessions */
-  await q(`update members set created_at = (joined_on + time '10:00' + (random() * interval '8 hours')) at time zone $2 where gym_id = $1`, [gymId, TZ]);
-  await q(`update memberships set created_at = (start_date + time '09:00' + (random() * interval '10 hours')) at time zone $2 where gym_id = $1`, [gymId, TZ]);
+  const minutesAfter = (date: string, fromMinutes: number, spread: number) => at(date, fromMinutes + Math.floor(rand() * spread));
+  for (const m of await db.collection<{ _id: string; joinedOn: string }>("members").find({ gymId }, { projection: { joinedOn: 1 } }).toArray()) {
+    await db.collection<{ _id: string }>("members").updateOne({ _id: m._id }, { $set: { createdAt: minutesAfter(m.joinedOn, 10 * 60, 8 * 60) } });
+  }
+  for (const m of await db.collection<{ _id: string; startDate: string }>("memberships").find({ gymId }, { projection: { startDate: 1 } }).toArray()) {
+    await db.collection<{ _id: string }>("memberships").updateOne({ _id: m._id }, { $set: { createdAt: minutesAfter(m.startDate, 9 * 60, 10 * 60) } });
+  }
   // Keep only the latest few notifications unread.
-  await q(
-    `update notifications set read_at = now() where gym_id = $1 and id not in (select id from notifications where gym_id = $1 order by created_at desc limit 4)`,
-    [gymId],
-  );
-  await q(`delete from sessions where user_id in (select user_id from gym_staff where gym_id = $1 union select user_id from members where gym_id = $1 and user_id is not null)`, [gymId]);
+  const latest = (await db.collection<{ _id: string }>("notifications").find({ gymId }).sort({ createdAt: -1 }).limit(4).project({ _id: 1 }).toArray()).map((n) => n._id);
+  await db.collection("notifications").updateMany({ gymId, _id: { $nin: latest }, readAt: null }, { $set: { readAt: new Date() } });
+  const people_ = [
+    ...(await db.collection("gymStaff").distinct("userId", { gymId, userId: { $type: "string" } })),
+    ...(await db.collection("members").distinct("userId", { gymId, userId: { $type: "string" } })),
+  ];
+  await db.collection("sessions").deleteMany({ userId: { $in: people_ } });
 
-  const counts = await q(
-    `select (select count(*) from members where gym_id = $1)::int as members,
-            (select count(*) from memberships where gym_id = $1)::int as memberships,
-            (select count(*) from payments where gym_id = $1)::int as payments,
-            (select count(*) from attendance where gym_id = $1)::int as checkins,
-            (select count(*) from workout_plans where gym_id = $1)::int as plans,
-            (select count(*) from workout_logs where gym_id = $1)::int as logs,
-            (select count(*) from progress_entries where gym_id = $1)::int as weighins`,
-    [gymId],
-  );
-  const c = counts.rows[0];
+  const count = (name: string) => db.collection(name).countDocuments({ gymId });
+  const c = {
+    members: await count("members"),
+    memberships: await count("memberships"),
+    payments: await count("payments"),
+    checkins: await count("attendance"),
+    plans: await count("workoutPlans"),
+    logs: await count("workoutLogs"),
+    weighins: await count("progressEntries"),
+  };
   return {
     gymId,
     replaced: oldIds.length > 0,
@@ -563,9 +588,7 @@ export async function seedDemo(opts: DemoOptions) {
     days: DAYS,
     demoMemberName: demoMember.name,
     logins: { owner: OWNER_EMAIL, trainer: TRAINER_EMAIL, desk: DESK_EMAIL, member: MEMBER_EMAIL },
-    counts: c as Record<"members" | "memberships" | "payments" | "checkins" | "plans" | "logs" | "weighins", number>,
+    counts: c,
   };
-  } finally {
-    await admin.end();
   }
 }

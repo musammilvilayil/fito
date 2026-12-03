@@ -3,7 +3,7 @@ import { expectNoSideScroll, registerGym, testPhone } from "./helpers";
 
 /**
  * The assistant UI end to end, against the scripted test model
- * (ASSISTANT_PROVIDER=fake): streaming replies, tool status, a proposed change
+ * (AI_PROVIDER=fake): streaming replies, tool status, a proposed change
  * that only saves on Confirm, history, and the owner's AI settings.
  */
 async function call(request: APIRequestContext, baseURL: string, url: string, data: unknown, method: "post" | "put" | "patch" = "post") {

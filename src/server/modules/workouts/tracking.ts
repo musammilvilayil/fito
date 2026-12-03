@@ -1,11 +1,11 @@
 import "server-only";
-import { and, desc, eq, gte, sql } from "drizzle-orm";
+import { randomUUID } from "node:crypto";
 import type { z } from "zod";
 import { addDays, type ISODate } from "@/shared/dates";
 import type { progressEntrySchema, workoutLogSchema } from "@/shared/schemas/workout";
 import type { GymContext } from "../../auth/context";
-import { progressEntries, workoutLogs } from "../../db/schema";
-import type { Tx } from "../../db/tx";
+import { withId, type Tx } from "../../db/scope";
+import type { ProgressEntryDoc } from "../../db/types";
 import { badRequest, notFound } from "../../errors";
 import { audit } from "../audit";
 import { getMember, gymToday } from "../members/service";
@@ -50,44 +50,38 @@ export async function logWorkout(tx: Tx, ctx: GymContext, memberId: string, inpu
     notes: input.notes,
     updatedAt: new Date(),
   };
-  // Logging the same day twice updates that log (ON CONFLICT never aborts the transaction).
-  const [row] = await tx
-    .insert(workoutLogs)
-    .values({ gymId: ctx.gym.id, memberId, planId: plan.id, dayKey: day.key, performedOn, ...values })
-    .onConflictDoUpdate({ target: [workoutLogs.memberId, workoutLogs.planId, workoutLogs.dayKey, workoutLogs.performedOn], set: values })
-    .returning();
+  // Logging the same day twice updates that log.
+  const row = await tx.workoutLogs.findOneAndUpdate(
+    { memberId, planId: plan.id, dayKey: day.key, performedOn },
+    { $set: values, $setOnInsert: { _id: randomUUID(), createdAt: new Date() } },
+    { upsert: true },
+  );
   await audit(tx, ctx, "workout.logged", "member", memberId, { planId: plan.id, dayKey: day.key, performedOn });
-  return row!;
+  return withId(row!);
 }
 
 export async function listWorkoutLogs(tx: Tx, ctx: GymContext, memberId: string, limit = 30) {
   const member = await getMember(tx, ctx, memberId);
   assertCanCoach(ctx, member);
-  const rows = await tx
-    .select({
-      id: workoutLogs.id,
-      planId: workoutLogs.planId,
-      planName: sql<string>`(select p.name from workout_plans p where p.id = "workout_logs"."plan_id")`,
-      dayKey: workoutLogs.dayKey,
-      performedOn: workoutLogs.performedOn,
-      entries: workoutLogs.entries,
-      completedExercises: workoutLogs.completedExercises,
-      totalExercises: workoutLogs.totalExercises,
-      difficulty: workoutLogs.difficulty,
-      notes: workoutLogs.notes,
-    })
-    .from(workoutLogs)
-    .where(and(eq(workoutLogs.gymId, ctx.gym.id), eq(workoutLogs.memberId, memberId)))
-    .orderBy(desc(workoutLogs.performedOn), desc(workoutLogs.createdAt))
-    .limit(limit);
+  const rows = await tx.workoutLogs.find({ memberId }).sort({ performedOn: -1, createdAt: -1 }).limit(limit).toArray();
+  const planNames = new Map(
+    (await tx.workoutPlans.find({ _id: { $in: [...new Set(rows.map((r) => r.planId))] } }, { projection: { name: 1 } }).toArray()).map((p) => [p._id, p.name]),
+  );
   const today = gymToday(ctx);
-  const [week] = (
-    await tx.execute(sql`
-      select count(*)::int as n from workout_logs
-      where gym_id = ${ctx.gym.id} and member_id = ${memberId} and completed_exercises > 0
-        and performed_on >= ${addDays(today, -6)}::date`)
-  ).rows as { n: number }[];
-  return { logs: rows as (Omit<(typeof rows)[number], "entries"> & { entries: z.output<typeof workoutLogSchema>["entries"] })[], last7Days: week?.n ?? 0 };
+  const last7Days = await tx.workoutLogs.countDocuments({ memberId, completedExercises: { $gt: 0 }, performedOn: { $gte: addDays(today, -6) } });
+  const logs = rows.map((r) => ({
+    id: r._id,
+    planId: r.planId,
+    planName: planNames.get(r.planId) ?? "Workout plan",
+    dayKey: r.dayKey,
+    performedOn: r.performedOn,
+    entries: r.entries as z.output<typeof workoutLogSchema>["entries"],
+    completedExercises: r.completedExercises,
+    totalExercises: r.totalExercises,
+    difficulty: r.difficulty,
+    notes: r.notes,
+  }));
+  return { logs, last7Days };
 }
 
 const MEASUREMENT_KEYS = ["waistCm", "chestCm", "hipsCm", "armCm", "thighCm"] as const;
@@ -97,29 +91,26 @@ export async function addProgressEntry(tx: Tx, ctx: GymContext, memberId: string
   assertCanCoach(ctx, member);
   const recordedOn = checkDate(input.recordedOn, gymToday(ctx), PROGRESS_BACKFILL_DAYS, "Date");
   const measurements = Object.fromEntries(MEASUREMENT_KEYS.filter((k) => input[k] !== null).map((k) => [k, input[k] as number]));
-  const [row] = await tx
-    .insert(progressEntries)
-    .values({
-      gymId: ctx.gym.id,
-      memberId,
-      recordedOn,
-      weightKg: input.weightKg === null ? null : String(input.weightKg),
-      bodyFatPct: input.bodyFatPct === null ? null : String(input.bodyFatPct),
-      measurements: Object.keys(measurements).length ? measurements : null,
-      notes: input.notes,
-      recordedByUserId: ctx.user.id,
-    })
-    .returning();
+  const row = await tx.progressEntries.insertOne({
+    memberId,
+    recordedOn,
+    weightKg: input.weightKg,
+    bodyFatPct: input.bodyFatPct,
+    measurements: Object.keys(measurements).length ? measurements : null,
+    notes: input.notes,
+    recordedByUserId: ctx.user.id,
+    createdAt: new Date(),
+  });
   await audit(tx, ctx, "progress.added", "member", memberId, { recordedOn });
-  return toProgress(row!);
+  return toProgress(row);
 }
 
-function toProgress(r: typeof progressEntries.$inferSelect) {
+function toProgress(r: ProgressEntryDoc) {
   return {
-    id: r.id,
+    id: r._id,
     recordedOn: r.recordedOn,
-    weightKg: r.weightKg === null ? null : Number(r.weightKg),
-    bodyFatPct: r.bodyFatPct === null ? null : Number(r.bodyFatPct),
+    weightKg: r.weightKg,
+    bodyFatPct: r.bodyFatPct,
     measurements: (r.measurements ?? {}) as Partial<Record<(typeof MEASUREMENT_KEYS)[number], number>>,
     notes: r.notes,
     recordedByUserId: r.recordedByUserId,
@@ -130,26 +121,19 @@ export type ProgressPoint = ReturnType<typeof toProgress>;
 export async function listProgress(tx: Tx, ctx: GymContext, memberId: string, sinceDays = 365) {
   const member = await getMember(tx, ctx, memberId);
   assertCanCoach(ctx, member);
-  const rows = await tx
-    .select()
-    .from(progressEntries)
-    .where(
-      and(
-        eq(progressEntries.gymId, ctx.gym.id),
-        eq(progressEntries.memberId, memberId),
-        gte(progressEntries.recordedOn, addDays(gymToday(ctx), -sinceDays)),
-      ),
-    )
-    .orderBy(progressEntries.recordedOn, progressEntries.createdAt);
+  const rows = await tx.progressEntries
+    .find({ memberId, recordedOn: { $gte: addDays(gymToday(ctx), -sinceDays) } })
+    .sort({ recordedOn: 1, createdAt: 1 })
+    .toArray();
   return rows.map(toProgress);
 }
 
 export async function deleteProgressEntry(tx: Tx, ctx: GymContext, entryId: string) {
-  const [row] = await tx.select().from(progressEntries).where(and(eq(progressEntries.id, entryId), eq(progressEntries.gymId, ctx.gym.id)));
+  const row = await tx.progressEntries.byId(entryId);
   if (!row) throw notFound("Entry not found.");
   const member = await getMember(tx, ctx, row.memberId).catch(() => null);
   if (!member) throw notFound("Entry not found.");
   assertCanCoach(ctx, member);
-  await tx.delete(progressEntries).where(eq(progressEntries.id, entryId));
+  await tx.progressEntries.deleteOne({ _id: entryId });
   await audit(tx, ctx, "progress.deleted", "member", row.memberId, { recordedOn: row.recordedOn });
 }

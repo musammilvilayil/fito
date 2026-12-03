@@ -11,7 +11,7 @@ import { formatDateTime } from "@/shared/dates";
 import { hasPermission, inGym } from "@/server/auth/context";
 import { requireStaffContext } from "@/server/auth/page";
 import { aiUsage, listPlans, planCounts } from "@/server/modules/workouts/service";
-import { sequential } from "@/server/db/tx";
+import { sequential } from "@/server/db/scope";
 
 export const metadata: Metadata = { title: "Workouts" };
 

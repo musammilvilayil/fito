@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, it } from "vitest";
 import { addDays, todayIn } from "@/shared/dates";
 import { memberListQuery } from "@/shared/schemas/member";
@@ -8,7 +9,7 @@ import { importMembers } from "@/server/modules/members/import";
 import { assignTrainer, createMember, getMember, listMembers, setMemberStatus, updateMember } from "@/server/modules/members/service";
 import { getMemberOverview } from "@/server/modules/reports/dashboard";
 import { inviteStaff, listStaff } from "@/server/modules/staff/service";
-import { adminPool, contextFor, meta, newGym, resetDb, uniquePhone } from "../support/db";
+import { contextFor, meta, newGym, resetDb, testDb, uniquePhone } from "../support/db";
 
 const base = {
   email: null,
@@ -28,11 +29,33 @@ async function addMember(ctx: GymContext, fullName: string, extra: Partial<typeo
 
 /** Inserts a membership directly (Phase 3 adds the real sales flow). */
 async function addMembership(ctx: GymContext, memberId: string, start: string, end: string, frozenSince: string | null = null) {
-  await adminPool().query(
-    `insert into memberships (gym_id, member_id, plan_name, duration_unit, duration_value, start_date, end_date, price_paise, total_paise, frozen_since)
-     values ($1, $2, 'Monthly', 'months', 1, $3, $4, 100000, 100000, $5)`,
-    [ctx.gym.id, memberId, start, end, frozenSince],
-  );
+  const now = new Date();
+  await (await testDb()).collection("memberships").insertOne({
+    _id: randomUUID() as never,
+    gymId: ctx.gym.id,
+    memberId,
+    planId: null,
+    planName: "Monthly",
+    durationUnit: "months",
+    durationValue: 1,
+    kind: "new",
+    startDate: start,
+    endDate: end,
+    pricePaise: 100000,
+    admissionFeePaise: 0,
+    discountPaise: 0,
+    totalPaise: 100000,
+    discountNote: null,
+    state: "active",
+    frozenSince,
+    totalFrozenDays: 0,
+    renewedFromId: null,
+    cancelledAt: null,
+    cancelReason: null,
+    createdByUserId: null,
+    createdAt: now,
+    updatedAt: now,
+  });
 }
 
 const list = (ctx: GymContext, q: Record<string, unknown> = {}) => inGym(ctx, (tx) => listMembers(tx, ctx, memberListQuery.parse(q)));
@@ -173,7 +196,7 @@ describe("member import", () => {
     expect(after.items.map((i) => i.fullName).sort()).toEqual(["Already Here", "Anu", "Fida"]);
     expect(after.items.find((i) => i.fullName === "Anu")?.standing).toBe("active");
 
-    const pay = await adminPool().query("select amount_paise, method, notes from payments where gym_id = $1", [ctx.gym.id]);
-    expect(pay.rows).toEqual([{ amount_paise: "150000", method: "other", notes: "Imported from previous records" }]);
+    const pay = await (await testDb()).collection("payments").find({ gymId: ctx.gym.id }, { projection: { _id: 0, amountPaise: 1, method: 1, notes: 1 } }).toArray();
+    expect(pay).toEqual([{ amountPaise: 150000, method: "other", notes: "Imported from previous records" }]);
   });
 });

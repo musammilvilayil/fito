@@ -1,8 +1,5 @@
 import "server-only";
-import { and, eq, sql } from "drizzle-orm";
-import { db } from "../db/client";
-import { sessions, users } from "../db/schema";
-import { withScope } from "../db/tx";
+import { withoutTransaction, withScope } from "../db/scope";
 import { tooManyRequests } from "../errors";
 import { hashToken, randomToken } from "./crypto";
 
@@ -20,75 +17,127 @@ export type SessionUser = {
 export type SessionInfo = {
   sessionId: string;
   activeGymId: string | null;
+  workspace: "gym" | "partner" | "platform" | null;
   expiresAt: Date;
   user: SessionUser;
 };
 
 export async function createSession(
   userId: string,
-  meta: { userAgent?: string | null; ip?: string | null; activeGymId?: string | null } = {},
+  meta: { userAgent?: string | null; ip?: string | null; activeGymId?: string | null; workspace?: SessionInfo["workspace"] } = {},
 ): Promise<{ token: string; expiresAt: Date }> {
   const token = randomToken();
-  const expiresAt = new Date(Date.now() + SESSION_TTL_DAYS * 86_400_000);
+  const now = new Date();
+  const expiresAt = new Date(now.getTime() + SESSION_TTL_DAYS * 86_400_000);
   await withScope({ userId }, async (tx) => {
-    await tx.insert(sessions).values({
+    await tx.sessions.insertOne({
       userId,
       tokenHash: hashToken(token),
       expiresAt,
       userAgent: meta.userAgent?.slice(0, 300) ?? null,
       ip: meta.ip ?? null,
       activeGymId: meta.activeGymId ?? null,
+      workspace: meta.workspace ?? null,
+      createdAt: now,
+      lastSeenAt: now,
     });
-    await tx.update(users).set({ lastLoginAt: new Date() }).where(eq(users.id, userId));
+    await tx.users.updateOne({ _id: userId }, { $set: { lastLoginAt: now } });
   });
   return { token, expiresAt };
 }
 
-type ResolvedRow = {
-  session_id: string;
-  user_id: string;
-  active_gym_id: string | null;
-  expires_at: Date | string;
-  full_name: string;
-  email: string | null;
-  phone: string | null;
-  is_platform_admin: boolean;
-};
-
+/** Session lookup by token (cookie or Bearer). Touches lastSeenAt at most every 5 minutes. */
 export async function resolveSession(token: string | null | undefined): Promise<SessionInfo | null> {
   if (!token || token.length < 20 || token.length > 200) return null;
-  const result = await db().execute(sql`select * from fito_auth_resolve_session(${hashToken(token)})`);
-  const row = result.rows[0] as ResolvedRow | undefined;
-  if (!row) return null;
-  return {
-    sessionId: row.session_id,
-    activeGymId: row.active_gym_id,
-    expiresAt: new Date(row.expires_at),
-    user: {
-      id: row.user_id,
-      fullName: row.full_name,
-      email: row.email,
-      phone: row.phone,
-      isPlatformAdmin: row.is_platform_admin,
-    },
-  };
+  return withoutTransaction({}, async (tx) => {
+    const now = new Date();
+    const session = await tx.sessions.findOne({ tokenHash: hashToken(token), expiresAt: { $gt: now } });
+    if (!session) return null;
+    const user = await tx.users.findOne(
+      { _id: session.userId },
+      { projection: { fullName: 1, email: 1, phone: 1, isPlatformAdmin: 1 } },
+    );
+    if (!user) return null;
+    if (session.lastSeenAt.getTime() < now.getTime() - 5 * 60_000) {
+      await tx.sessions.updateOne({ _id: session._id }, { $set: { lastSeenAt: now } });
+    }
+    return {
+      sessionId: session._id,
+      activeGymId: session.activeGymId,
+      workspace: session.workspace ?? null,
+      expiresAt: session.expiresAt,
+      user: { id: user._id, fullName: user.fullName, email: user.email, phone: user.phone, isPlatformAdmin: user.isPlatformAdmin },
+    };
+  });
 }
 
-export async function destroySession(session: SessionInfo) {
-  await withScope({ userId: session.user.id }, (tx) =>
-    tx.delete(sessions).where(and(eq(sessions.id, session.sessionId), eq(sessions.userId, session.user.id))),
+export async function destroySession(session: Pick<SessionInfo, "sessionId" | "user">) {
+  await withoutTransaction({}, (tx) => tx.sessions.deleteOne({ _id: session.sessionId, userId: session.user.id }));
+}
+
+/** Signs a token out (used when removing an account from this device). */
+export async function destroySessionByToken(token: string) {
+  await withoutTransaction({}, (tx) => tx.sessions.deleteOne({ tokenHash: hashToken(token) }));
+}
+
+export async function setActiveGym(session: Pick<SessionInfo, "sessionId" | "user">, gymId: string) {
+  await withoutTransaction({}, (tx) =>
+    tx.sessions.updateOne({ _id: session.sessionId, userId: session.user.id }, { $set: { activeGymId: gymId, workspace: "gym" } }),
   );
 }
 
-export async function setActiveGym(session: SessionInfo, gymId: string) {
-  await withScope({ userId: session.user.id }, (tx) =>
-    tx.update(sessions).set({ activeGymId: gymId }).where(eq(sessions.id, session.sessionId)),
-  );
+export async function setWorkspace(session: Pick<SessionInfo, "sessionId" | "user">, workspace: NonNullable<SessionInfo["workspace"]>) {
+  await withoutTransaction({}, (tx) => tx.sessions.updateOne({ _id: session.sessionId, userId: session.user.id }, { $set: { workspace } }));
 }
 
-/** Throws 429 when `key` has been hit more than `max` times in the window. */
+/** The person's signed-in devices (sessions), newest first. */
+export async function listSessions(session: SessionInfo) {
+  const rows = await withoutTransaction({}, (tx) =>
+    tx.sessions.find({ userId: session.user.id, expiresAt: { $gt: new Date() } }).sort({ lastSeenAt: -1 }).limit(50).toArray(),
+  );
+  return rows.map((s) => ({
+    id: s._id,
+    userAgent: s.userAgent,
+    ip: s.ip,
+    createdAt: s.createdAt,
+    lastSeenAt: s.lastSeenAt,
+    current: s._id === session.sessionId,
+  }));
+}
+
+/** Signs out one device (not the current one) or every other device. */
+export async function revokeSessions(session: SessionInfo, which: { sessionId: string } | "others") {
+  return withoutTransaction({}, async (tx) => {
+    const filter =
+      which === "others"
+        ? { userId: session.user.id, _id: { $ne: session.sessionId } }
+        : { userId: session.user.id, _id: which.sessionId };
+    const r = await tx.sessions.deleteMany(filter);
+    return r.deletedCount;
+  });
+}
+
+/** Throws 429 when `key` has been hit more than `max` times in the window (fixed window). */
 export async function rateLimit(key: string, max: number, windowSeconds: number) {
-  const result = await db().execute(sql`select fito_rate_limit_hit(${key}, ${windowSeconds}, ${max}) as allowed`);
-  const allowed = (result.rows[0] as { allowed: boolean } | undefined)?.allowed;
-  if (!allowed) throw tooManyRequests();
+  const now = new Date();
+  const windowStartAfter = new Date(now.getTime() - windowSeconds * 1000);
+  const doc = await withoutTransaction({}, async (tx) => {
+    // Start a new window if the stored one is over; otherwise count the hit.
+    const reset = await tx.rateLimits.findOneAndUpdate(
+      { _id: key, windowStart: { $lte: windowStartAfter } },
+      { $set: { windowStart: now, count: 1, expiresAt: new Date(now.getTime() + windowSeconds * 1000) } },
+    );
+    if (reset) return reset;
+    try {
+      return await tx.rateLimits.findOneAndUpdate(
+        { _id: key },
+        { $inc: { count: 1 }, $setOnInsert: { windowStart: now, expiresAt: new Date(now.getTime() + windowSeconds * 1000) } },
+        { upsert: true },
+      );
+    } catch {
+      // Two first hits at the same instant: the loser just counts again.
+      return tx.rateLimits.findOneAndUpdate({ _id: key }, { $inc: { count: 1 } });
+    }
+  });
+  if (!doc || doc.count > max) throw tooManyRequests();
 }

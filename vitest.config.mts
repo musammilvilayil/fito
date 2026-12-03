@@ -18,11 +18,13 @@ export default defineConfig({
     env: {
       NODE_ENV: "test",
       LOG_LEVEL: "warn",
-      DATABASE_URL: process.env.TEST_DATABASE_URL ?? "postgres://fito_app:fito_app_local@localhost:5432/fito_test",
-      TEST_DATABASE_ADMIN_URL: process.env.TEST_DATABASE_ADMIN_URL ?? "postgres://postgres@localhost:5432/fito_test",
+      // A MongoDB replica set (transactions). Tests wipe this database: never point it at real data.
+      MONGODB_URI: process.env.TEST_MONGODB_URI ?? "mongodb://127.0.0.1:27017/?replicaSet=rs0",
+      MONGODB_DB: process.env.TEST_MONGODB_DB ?? "fito_test",
       APP_URL: "http://localhost:3000",
       SIGNUP_ACCESS_CODE: "",
-      ANTHROPIC_API_KEY: "",
+      GEMINI_API_KEY: "",
+      AI_PROVIDER: "gemini",
     },
     hookTimeout: 60000,
   },

@@ -14,7 +14,7 @@ import { attendanceSummary, listDay } from "@/server/modules/attendance/service"
 import { gymToday } from "@/server/modules/members/service";
 import { DayPicker } from "./day-picker";
 import { RowActions } from "./row-actions";
-import { sequential } from "@/server/db/tx";
+import { sequential } from "@/server/db/scope";
 
 export const metadata: Metadata = { title: "Attendance" };
 

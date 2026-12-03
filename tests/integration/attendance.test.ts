@@ -10,7 +10,7 @@ import { createMember, getMember, regenerateQr } from "@/server/modules/members/
 import { createPlan } from "@/server/modules/plans/service";
 import { getReport } from "@/server/modules/reports/service";
 import { inviteStaff } from "@/server/modules/staff/service";
-import { adminPool, contextFor, meta, newGym, resetDb, uniquePhone } from "../support/db";
+import { addVisit, contextFor, meta, newGym, resetDb, uniquePhone } from "../support/db";
 
 const base = { email: null, gender: null, dateOfBirth: null, address: null, emergencyContactName: null, emergencyContactPhone: null, notes: null, joinedOn: null, assignedTrainerId: null };
 
@@ -92,10 +92,7 @@ describe("QR attendance", () => {
     const { ctx, plan, today } = await gymWithPlan();
     const m = await member(ctx, "Streak Sam", plan.id);
     for (const d of [1, 2, 3, 5]) {
-      await adminPool().query(
-        "insert into attendance (gym_id, member_id, check_in_date, check_in_at, method) values ($1, $2, $3, $4, 'qr')",
-        [ctx.gym.id, m.id, addDays(today, -d), `${addDays(today, -d)}T01:30:00Z`],
-      );
+      await addVisit(ctx.gym.id, m.id, new Date(`${addDays(today, -d)}T01:30:00Z`));
     }
     let a = await inGym(ctx, (tx) => memberAttendance(tx, ctx, m.id));
     expect(a.streak).toBe(3); // yesterday, 2 and 3 days ago

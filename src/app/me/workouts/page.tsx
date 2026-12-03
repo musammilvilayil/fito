@@ -5,7 +5,7 @@ import { EmptyState } from "@/components/ui/states";
 import { formatDate } from "@/shared/dates";
 import { GOAL_LABELS, type FitnessGoal } from "@/shared/schemas/workout";
 import { suggestDay } from "@/shared/workout-schedule";
-import { sequential } from "@/server/db/tx";
+import { sequential } from "@/server/db/scope";
 import { inGym } from "@/server/auth/context";
 import { requireMemberContext } from "@/server/auth/page";
 import { gymToday } from "@/server/modules/members/service";

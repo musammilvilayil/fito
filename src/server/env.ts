@@ -1,24 +1,47 @@
 import "server-only";
 import { z } from "zod";
 
+const optionalString = z
+  .string()
+  .optional()
+  .transform((v) => (v && v.trim() ? v.trim() : undefined));
+
 const schema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
-  DATABASE_URL: z.string().min(1, "DATABASE_URL is required (connection for the fito_app role)"),
+  /** MongoDB connection string. MongoDB Atlas: mongodb+srv://USER:PASSWORD@CLUSTER.mongodb.net/?retryWrites=true&w=majority */
+  MONGODB_URI: z.string().min(1, "MONGODB_URI is required (MongoDB Atlas connection string)"),
+  /** Database name inside the cluster. */
+  MONGODB_DB: z.string().min(1).default("fito"),
+  /** Max connections per server instance (keep low on serverless). */
+  MONGODB_POOL_MAX: z.coerce.number().int().positive().default(10),
   APP_URL: z.string().url().default("http://localhost:3000"),
-  SIGNUP_ACCESS_CODE: z.string().optional(),
-  ANTHROPIC_API_KEY: z.string().optional(),
-  AI_MODEL: z.string().default("claude-opus-5-5"),
+  SIGNUP_ACCESS_CODE: optionalString,
+  /**
+   * AI provider for workout drafts, the assistant and food-photo estimates.
+   * gemini (default) | fake. "fake" is a scripted stand-in for automated tests only.
+   */
+  AI_PROVIDER: z.enum(["gemini", "fake"]).default("gemini"),
+  /** Google AI Studio / Gemini API key (server only). Without it AI features fall back or hide. */
+  GEMINI_API_KEY: optionalString,
+  /**
+   * Gemini model for workout drafts, food estimates and the assistant. The
+   * default alias follows Google's current Flash release; pin a specific
+   * model (for example gemini-3.5-flash) in production if you prefer.
+   */
+  AI_MODEL: z.string().default("gemini-flash-latest"),
+  /** Optional separate model for the chat assistant (defaults to AI_MODEL). */
+  ASSISTANT_MODEL: optionalString,
+  /** Optional price overrides (USD per million tokens) for usage estimates. */
+  AI_PRICE_INPUT_PER_MTOK: z.coerce.number().nonnegative().optional(),
+  AI_PRICE_OUTPUT_PER_MTOK: z.coerce.number().nonnegative().optional(),
   AI_MONTHLY_LIMIT_DEFAULT: z.coerce.number().int().positive().default(100),
-  /** In-app assistant. `fake` is a scripted stand-in for automated tests only. */
-  ASSISTANT_PROVIDER: z.enum(["anthropic", "fake"]).default("anthropic"),
-  ASSISTANT_MODEL: z.string().optional(),
-  ASSISTANT_EFFORT: z.enum(["low", "medium", "high"]).default("low"),
   ASSISTANT_MONTHLY_MESSAGES_DEFAULT: z.coerce.number().int().positive().default(300),
+  /** Food-photo estimates per member per day. */
+  FOOD_ESTIMATES_DAILY_LIMIT: z.coerce.number().int().positive().default(15),
   EXERCISE_MEDIA_BASE_URL: z
     .string()
     .url()
     .default("https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/"),
-  DATABASE_POOL_MAX: z.coerce.number().int().positive().default(5),
 });
 
 export type Env = z.infer<typeof schema>;
@@ -35,6 +58,11 @@ export function env(): Env {
     cached = parsed.data;
   }
   return cached;
+}
+
+/** Test helper: re-read process.env on the next env() call. */
+export function resetEnvCache() {
+  cached = undefined;
 }
 
 export const isProduction = () => env().NODE_ENV === "production";

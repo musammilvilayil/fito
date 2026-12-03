@@ -1,26 +1,16 @@
 import "server-only";
-import { and, asc, desc, eq, gt, isNull, ne, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { addDays, diffDays, type ISODate } from "@/shared/dates";
 import { periodEnd, renewalStart } from "@/shared/membership";
 import { rupeesToPaise } from "@/shared/money";
 import { priceBreakdown, type cancelMembershipSchema, type freezeSchema, type sellMembershipSchema, type unfreezeSchema } from "@/shared/schemas/billing";
 import { requirePermission, type GymContext } from "../../auth/context";
-import { membershipFreezes, memberships, payments } from "../../db/schema";
-import type { Tx } from "../../db/tx";
+import { withId, type Tx } from "../../db/scope";
 import { badRequest, conflict, forbidden, notFound } from "../../errors";
 import { audit } from "../audit";
 import { getMember, gymToday } from "../members/service";
 import { getPlan } from "../plans/service";
-import { insertPayment } from "../payments/service";
-
-/** Net amount paid towards each membership (payments minus refunds, completed only). */
-// The outer column is written out fully qualified: an interpolated column would
-// render as a bare "id", which inside this subquery would mean payments.id.
-export const paidExpr = sql<number>`coalesce((
-  select sum(case when p.kind = 'payment' then p.amount_paise else -p.amount_paise end)
-  from payments p where p.membership_id = "memberships"."id" and p.status = 'completed'
-), 0)::bigint`;
+import { insertPayment, paidByMembership } from "../payments/service";
 
 export type MembershipRow = Awaited<ReturnType<typeof listMemberMemberships>>[number];
 
@@ -28,14 +18,11 @@ export async function listMemberMemberships(tx: Tx, ctx: GymContext, memberId: s
   if (ctx.memberId !== memberId && !ctx.permissions.has("payments.view") && !ctx.permissions.has("memberships.manage")) {
     throw forbidden();
   }
-  const rows = await tx
-    .select({ m: memberships, paid: paidExpr })
-    .from(memberships)
-    .where(and(eq(memberships.gymId, ctx.gym.id), eq(memberships.memberId, memberId)))
-    .orderBy(desc(memberships.startDate));
+  const rows = (await tx.memberships.find({ memberId }).sort({ startDate: -1 }).toArray()).map(withId);
+  const paidMap = await paidByMembership(tx, rows.map((r) => r.id));
   const today = gymToday(ctx);
-  return rows.map(({ m, paid }) => {
-    const paidPaise = Number(paid);
+  return rows.map((m) => {
+    const paidPaise = paidMap.get(m.id) ?? 0;
     const outstanding = m.state === "cancelled" ? 0 : Math.max(0, m.totalPaise - paidPaise);
     const phase =
       m.state === "cancelled"
@@ -52,23 +39,15 @@ export async function listMemberMemberships(tx: Tx, ctx: GymContext, memberId: s
 }
 
 async function getMembership(tx: Tx, ctx: GymContext, membershipId: string) {
-  const [m] = await tx
-    .select()
-    .from(memberships)
-    .where(and(eq(memberships.id, membershipId), eq(memberships.gymId, ctx.gym.id)));
+  const m = await tx.memberships.byId(membershipId);
   if (!m) throw notFound("Membership not found.");
-  return m;
+  return withId(m);
 }
 
 /** Latest end date across the member's active memberships (null if none). */
 async function validUntil(tx: Tx, ctx: GymContext, memberId: string): Promise<{ id: string; endDate: ISODate } | null> {
-  const [row] = await tx
-    .select({ id: memberships.id, endDate: memberships.endDate })
-    .from(memberships)
-    .where(and(eq(memberships.gymId, ctx.gym.id), eq(memberships.memberId, memberId), eq(memberships.state, "active")))
-    .orderBy(desc(memberships.endDate))
-    .limit(1);
-  return row ?? null;
+  const row = await tx.memberships.findOne({ memberId, state: "active" }, { sort: { endDate: -1 }, projection: { endDate: 1 } });
+  return row ? { id: row._id, endDate: row.endDate } : null;
 }
 
 function parseDiscount(input: z.output<typeof sellMembershipSchema>) {
@@ -103,17 +82,9 @@ export async function sellMembership(tx: Tx, ctx: GymContext, input: z.output<ty
   const startDate = input.startDate ?? renewalStart(current?.endDate ?? null, today);
   const endDate = periodEnd(startDate, plan.durationUnit, plan.durationValue);
 
-  const overlapping = await tx
-    .select({ id: memberships.id, startDate: memberships.startDate, endDate: memberships.endDate })
-    .from(memberships)
-    .where(
-      and(
-        eq(memberships.gymId, ctx.gym.id),
-        eq(memberships.memberId, member.id),
-        eq(memberships.state, "active"),
-        sql`${memberships.startDate} <= ${endDate}::date and ${memberships.endDate} >= ${startDate}::date`,
-      ),
-    );
+  const overlapping = await tx.memberships
+    .find({ memberId: member.id, state: "active", startDate: { $lte: endDate }, endDate: { $gte: startDate } }, { projection: { startDate: 1, endDate: 1 } })
+    .toArray();
   if (overlapping.length > 0) {
     const o = overlapping[0]!;
     throw conflict(`This overlaps an existing membership (${o.startDate} to ${o.endDate}). Start it on ${addDays(o.endDate, 1)} or later.`, {
@@ -137,10 +108,8 @@ export async function sellMembership(tx: Tx, ctx: GymContext, input: z.output<ty
     throw badRequest("Payment is more than the amount due.", { fieldErrors: { "payment.amount": "More than the amount due" } });
   }
 
-  const [ms] = await tx
-    .insert(memberships)
-    .values({
-      gymId: ctx.gym.id,
+  const now = new Date();
+  const created = await tx.memberships.insertOne({
       memberId: member.id,
       planId: plan.id,
       planName: plan.name,
@@ -153,12 +122,19 @@ export async function sellMembership(tx: Tx, ctx: GymContext, input: z.output<ty
       admissionFeePaise: breakdown.admission,
       discountPaise: breakdown.discount,
       totalPaise: breakdown.total,
-      discountNote: input.discountNote,
+      discountNote: input.discountNote ?? null,
+      state: "active",
+      frozenSince: null,
+      totalFrozenDays: 0,
       renewedFromId: current?.id ?? null,
+      cancelledAt: null,
+      cancelReason: null,
       createdByUserId: ctx.user.id,
-    })
-    .returning();
-  await audit(tx, ctx, current ? "membership.renew" : "membership.sell", "membership", ms!.id, {
+      createdAt: now,
+      updatedAt: now,
+    });
+  const ms = withId(created);
+  await audit(tx, ctx, current ? "membership.renew" : "membership.sell", "membership", ms.id, {
     plan: plan.name,
     total: breakdown.total,
     discount: breakdown.discount,
@@ -168,7 +144,7 @@ export async function sellMembership(tx: Tx, ctx: GymContext, input: z.output<ty
   if (input.payNow && input.payment && input.payment.amount > 0) {
     payment = await insertPayment(tx, ctx, {
       memberId: member.id,
-      membershipId: ms!.id,
+      membershipId: ms.id,
       amountPaise: input.payment.amount,
       method: input.payment.method,
       reference: input.payment.reference,
@@ -176,7 +152,7 @@ export async function sellMembership(tx: Tx, ctx: GymContext, input: z.output<ty
       paidOn: null,
     });
   }
-  return { membership: ms!, payment };
+  return { membership: ms, payment };
 }
 
 export async function freezeMembership(tx: Tx, ctx: GymContext, membershipId: string, input: z.output<typeof freezeSchema>) {
@@ -190,8 +166,16 @@ export async function freezeMembership(tx: Tx, ctx: GymContext, membershipId: st
   if (start < m.startDate || start > m.endDate) {
     throw badRequest("The freeze date must be within the membership period.", { fieldErrors: { startDate: "Outside the membership" } });
   }
-  await tx.update(memberships).set({ frozenSince: start, updatedAt: new Date() }).where(eq(memberships.id, m.id));
-  await tx.insert(membershipFreezes).values({ gymId: ctx.gym.id, membershipId: m.id, startDate: start, reason: input.reason, createdByUserId: ctx.user.id });
+  await tx.memberships.updateOne({ _id: m.id }, { $set: { frozenSince: start, updatedAt: new Date() } });
+  await tx.membershipFreezes.insertOne({
+    membershipId: m.id,
+    memberId: m.memberId,
+    startDate: start,
+    endDate: null,
+    reason: input.reason ?? null,
+    createdByUserId: ctx.user.id,
+    createdAt: new Date(),
+  });
   await audit(tx, ctx, "membership.freeze", "membership", m.id, { start, reason: input.reason });
 }
 
@@ -207,32 +191,23 @@ export async function unfreezeMembership(tx: Tx, ctx: GymContext, membershipId: 
   if (resume < m.frozenSince) throw badRequest("Resume date is before the freeze started.", { fieldErrors: { resumeDate: "Before the freeze" } });
   const days = diffDays(m.frozenSince, resume);
 
-  await tx
-    .update(memberships)
-    .set({ frozenSince: null, endDate: addDays(m.endDate, days), totalFrozenDays: m.totalFrozenDays + days, updatedAt: new Date() })
-    .where(eq(memberships.id, m.id));
+  await tx.memberships.updateOne(
+    { _id: m.id },
+    { $set: { frozenSince: null, endDate: addDays(m.endDate, days), totalFrozenDays: m.totalFrozenDays + days, updatedAt: new Date() } },
+  );
   if (days > 0) {
-    await tx
-      .update(memberships)
-      .set({
-        startDate: sql`${memberships.startDate} + ${days}::int`,
-        endDate: sql`${memberships.endDate} + ${days}::int`,
-        updatedAt: new Date(),
-      })
-      .where(
-        and(
-          eq(memberships.gymId, ctx.gym.id),
-          eq(memberships.memberId, m.memberId),
-          eq(memberships.state, "active"),
-          ne(memberships.id, m.id),
-          gt(memberships.startDate, m.endDate),
-        ),
+    // Later (already-paid) renewals move by the same number of days.
+    const later = await tx.memberships
+      .find({ memberId: m.memberId, state: "active", _id: { $ne: m.id }, startDate: { $gt: m.endDate } }, { projection: { startDate: 1, endDate: 1 } })
+      .toArray();
+    for (const l of later) {
+      await tx.memberships.updateOne(
+        { _id: l._id },
+        { $set: { startDate: addDays(l.startDate, days), endDate: addDays(l.endDate, days), updatedAt: new Date() } },
       );
+    }
   }
-  await tx
-    .update(membershipFreezes)
-    .set({ endDate: resume })
-    .where(and(eq(membershipFreezes.membershipId, m.id), isNull(membershipFreezes.endDate)));
+  await tx.membershipFreezes.updateMany({ membershipId: m.id, endDate: null }, { $set: { endDate: resume } });
   await audit(tx, ctx, "membership.unfreeze", "membership", m.id, { resume, days });
   return { extendedByDays: days, newEndDate: addDays(m.endDate, days) };
 }
@@ -241,33 +216,20 @@ export async function cancelMembership(tx: Tx, ctx: GymContext, membershipId: st
   requirePermission(ctx, "memberships.manage");
   const m = await getMembership(tx, ctx, membershipId);
   if (m.state === "cancelled") throw conflict("This membership is already cancelled.");
-  await tx
-    .update(memberships)
-    .set({ state: "cancelled", frozenSince: null, cancelledAt: new Date(), cancelReason: input.reason, updatedAt: new Date() })
-    .where(eq(memberships.id, m.id));
-  await tx
-    .update(membershipFreezes)
-    .set({ endDate: gymToday(ctx) })
-    .where(and(eq(membershipFreezes.membershipId, m.id), isNull(membershipFreezes.endDate)));
+  await tx.memberships.updateOne(
+    { _id: m.id },
+    { $set: { state: "cancelled", frozenSince: null, cancelledAt: new Date(), cancelReason: input.reason ?? null, updatedAt: new Date() } },
+  );
+  await tx.membershipFreezes.updateMany({ membershipId: m.id, endDate: null }, { $set: { endDate: gymToday(ctx) } });
   await audit(tx, ctx, "membership.cancel", "membership", m.id, { reason: input.reason });
 }
 
 export async function listFreezes(tx: Tx, ctx: GymContext, memberId: string) {
-  return tx
-    .select({ f: membershipFreezes })
-    .from(membershipFreezes)
-    .innerJoin(memberships, eq(memberships.id, membershipFreezes.membershipId))
-    .where(and(eq(membershipFreezes.gymId, ctx.gym.id), eq(memberships.memberId, memberId)))
-    .orderBy(asc(membershipFreezes.startDate))
-    .then((rows) => rows.map((r) => r.f));
+  return (await tx.membershipFreezes.find({ memberId }).sort({ startDate: 1 }).toArray()).map(withId);
 }
 
 /** Payments recorded against a member (newest first). */
 export async function listMemberPayments(tx: Tx, ctx: GymContext, memberId: string) {
   if (ctx.memberId !== memberId && !ctx.permissions.has("payments.view")) throw forbidden();
-  return tx
-    .select()
-    .from(payments)
-    .where(and(eq(payments.gymId, ctx.gym.id), eq(payments.memberId, memberId)))
-    .orderBy(desc(payments.paidAt));
+  return (await tx.payments.find({ memberId }).sort({ paidAt: -1 }).toArray()).map(withId);
 }

@@ -21,12 +21,17 @@ export const tooManyRequests = (message = "Too many attempts. Please wait a few 
   new AppError(429, "rate_limited", message);
 export const serviceUnavailable = (message: string) => new AppError(503, "unavailable", message);
 
-/** Detects a Postgres unique violation (23505) and returns the constraint name. */
+/**
+ * Detects a MongoDB duplicate-key error (E11000) and returns the name of the
+ * unique index it hit. Index names match the old PostgreSQL constraint names
+ * (see src/server/db/indexes.ts).
+ */
 export function uniqueViolation(err: unknown): string | null {
   let e: unknown = err;
   for (let i = 0; i < 3 && e; i++) {
-    if (typeof e === "object" && e !== null && "code" in e && (e as { code: unknown }).code === "23505") {
-      return (e as { constraint?: string }).constraint ?? "unique";
+    if (typeof e === "object" && e !== null && "code" in e && (e as { code: unknown }).code === 11000) {
+      const message = String((e as { message?: unknown }).message ?? "");
+      return /index: (\S+)/.exec(message)?.[1] ?? "unique";
     }
     e = (e as { cause?: unknown }).cause;
   }

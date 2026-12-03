@@ -2,12 +2,12 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { inGym, resolveGymContext, type GymContext } from "@/server/auth/context";
 import { resolveSession } from "@/server/auth/session";
 import { AppError } from "@/server/errors";
-import { joinGym, registerMember, searchJoinableGyms } from "@/server/modules/auth/member-signup";
+import { joinGym, leaveGym, registerMember, searchJoinableGyms } from "@/server/modules/auth/member-signup";
 import { updateGymSettings } from "@/server/modules/gyms/service";
 import { gymSettingsSchema } from "@/shared/schemas/gym";
 import { createMember, getMember } from "@/server/modules/members/service";
 import { listNotifications } from "@/server/modules/notifications/service";
-import { adminPool, meta, newGym, resetDb, uniquePhone } from "../support/db";
+import { meta, testDb, newGym, resetDb, uniquePhone } from "../support/db";
 
 const status = (e: unknown) => (e instanceof AppError ? e.status : String(e));
 const signup = (phone = uniquePhone(), fullName = "Asha Nair") => registerMember({ fullName, phone, email: null, password: "member-pass-1" }, meta);
@@ -62,8 +62,7 @@ describe("member self sign-up", () => {
 
     const again = await joinGym(session, owner.gym.id);
     expect(again).toMatchObject({ created: false, memberId: joined.memberId });
-    const count = await adminPool().query(`select count(*)::int as n from members where gym_id = $1`, [owner.gym.id]);
-    expect(count.rows[0].n).toBe(1);
+    expect(await (await testDb()).collection("members").countDocuments({ gymId: owner.gym.id })).toBe(1);
   });
 
   it("never takes over a register entry with the same number, and respects closed gyms", async () => {
@@ -76,32 +75,35 @@ describe("member self sign-up", () => {
     const err = await joinGym(session, owner.gym.id).catch((e) => e);
     expect(status(err)).toBe(409);
     expect((err as Error).message).toContain("invite link");
-    const linked = await adminPool().query(`select count(*)::int as n from members where gym_id = $1 and user_id is not null`, [owner.gym.id]);
-    expect(linked.rows[0].n).toBe(0);
+    expect(await (await testDb()).collection("members").countDocuments({ gymId: owner.gym.id, userId: { $ne: null } })).toBe(0);
 
     const closed = await newGym("Closed Gym");
     await closeSignups(closed.ctx);
     expect(status(await joinGym(session, closed.ctx.gym.id).catch((e) => e))).toBe(404);
   });
 
-  it("lets a member join a second gym and switch between them", async () => {
+  it("keeps a member account in one gym: a second gym needs a Gym Transfer, or leaving once nothing is running", async () => {
     const a = await newGym("First Gym");
     const b = await newGym("Second Gym");
     const s = await signup();
     let session = await sessionOf(s.token);
     await joinGym(session, a.ctx.gym.id);
     session = await sessionOf(s.token);
-    await joinGym(session, b.ctx.gym.id);
-    session = await sessionOf(s.token);
 
+    // No multi-gym membership switching: joining another gym is refused and points to a transfer.
+    const refused = await joinGym(session, b.ctx.gym.id).catch((e) => e);
+    expect(status(refused)).toBe(409);
+    expect((refused as Error).message).toMatch(/Gym Transfer/);
     const now = await resolveGymContext(session);
-    expect(now.kind === "ok" && now.ctx.gym.name).toBe("Second Gym");
-    expect(now.kind === "ok" && now.ctx.memberships.map((m) => m.gymName).sort()).toEqual(["First Gym", "Second Gym"]);
+    expect(now.kind === "ok" && now.ctx.memberships.map((m) => m.gymName)).toEqual(["First Gym"]);
     const searched = await searchJoinableGyms(session, "Gym");
-    expect(searched.filter((g) => g.joined).map((g) => g.name).sort()).toEqual(["First Gym", "Second Gym"]);
+    expect(searched.filter((g) => g.joined).map((g) => g.name)).toEqual(["First Gym"]);
 
-    // Switching back is the existing gym switch (explicit gym id).
-    const back = await resolveGymContext(session, a.ctx.gym.id);
-    expect(back.kind === "ok" && back.ctx.role).toBe("member");
+    // Without a running membership the member may leave (the gym keeps its records) and join elsewhere.
+    await leaveGym(session, a.ctx.gym.id);
+    session = await sessionOf(s.token);
+    const joined = await joinGym(session, b.ctx.gym.id);
+    expect(joined.created).toBe(true);
+    expect(await (await testDb()).collection("members").countDocuments({ gymId: a.ctx.gym.id })).toBe(1);
   });
 });

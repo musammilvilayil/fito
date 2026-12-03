@@ -16,7 +16,7 @@ import { requireStaffContext } from "@/server/auth/page";
 import { getSetupStatus } from "@/server/modules/gyms/setup";
 import { getMemberOverview, type DashboardMember } from "@/server/modules/reports/dashboard";
 import { SetupChecklist } from "./setup-checklist";
-import { sequential } from "@/server/db/tx";
+import { sequential } from "@/server/db/scope";
 
 export const metadata: Metadata = { title: "Dashboard" };
 

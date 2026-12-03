@@ -1,10 +1,8 @@
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { chromium, expect, test, type APIRequestContext } from "@playwright/test";
-import { Client } from "pg";
+import { withE2eDb } from "./db";
 import { expectNoSideScroll, registerGym, testPhone, writeQrVideo } from "./helpers";
-
-const ADMIN_DB = process.env.E2E_DATABASE_ADMIN_URL ?? "postgres://postgres@localhost:5432/fito";
 
 async function post(request: APIRequestContext, baseURL: string, url: string, data: unknown) {
   const res = await request.post(url, { data, headers: { origin: baseURL } });
@@ -28,11 +26,8 @@ test("front desk checks members in with the camera, a handheld scanner and by na
   const svg = await req.get(`/api/v1/members/${active.id}/qr-code`);
   expect(svg.headers()["content-type"]).toContain("image/svg+xml");
 
-  const db = new Client({ connectionString: ADMIN_DB });
-  await db.connect();
-  const { rows } = await db.query("select qr_token from members where id = $1", [active.id]);
-  await db.end();
-  const payload = `FITO1:${rows[0].qr_token}`;
+  const member = await withE2eDb((db) => db.collection<{ _id: string; qrToken: string }>("members").findOne({ _id: active.id }));
+  const payload = `FITO1:${member!.qrToken}`;
   mkdirSync(info.outputDir, { recursive: true });
   const video = path.join(info.outputDir, "qr.y4m");
   writeQrVideo(video, payload);

@@ -1,6 +1,6 @@
 import "server-only";
 import type { GymContext } from "../../auth/context";
-import { sequential, type Tx } from "../../db/tx";
+import { sequential, type Tx } from "../../db/scope";
 import { forbidden } from "../../errors";
 import { memberAttendance } from "../attendance/service";
 import { listMemberMemberships, listMemberPayments } from "../memberships/service";

@@ -54,8 +54,8 @@ export function AiSettingsCard({ status, initial }: { status: AiStatus; initial:
         {status.connected ? (
           <div className="flex flex-wrap items-center gap-3 text-sm">
             <span className="text-ink-muted">
-              Model <span className="font-medium text-ink">{status.model}</span>
-              {status.provider === "fake" && " (test stand-in)"}
+              Google Gemini · model <span className="font-medium text-ink">{status.model}</span>
+              {status.provider === "fake" && " (scripted test stand-in)"}
             </span>
             <Button variant="secondary" size="sm" loading={testing} onClick={() => void testConnection()}>
               <PlugZap /> Test connection
@@ -63,9 +63,9 @@ export function AiSettingsCard({ status, initial }: { status: AiStatus; initial:
           </div>
         ) : (
           <div className="rounded-xl border border-warning/30 bg-warning/10 p-3 text-[13px] text-ink-muted">
-            <p className="font-medium text-ink">AI is off until the server has an Anthropic API key.</p>
+            <p className="font-medium text-ink">AI is off until the server has a Gemini API key.</p>
             <p className="mt-1">
-              Whoever runs your hosting adds <code className="rounded bg-raised px-1">ANTHROPIC_API_KEY</code> to the server&apos;s environment variables and
+              Whoever runs your hosting adds <code className="rounded bg-raised px-1">GEMINI_API_KEY</code> (from Google AI Studio) to the server&apos;s environment variables and
               redeploys (see the deployment guide). The key stays on the server; it is never shown here or sent to browsers. Until then, workout drafts come from
               FITO&apos;s templates and the assistant is hidden from members.
             </p>

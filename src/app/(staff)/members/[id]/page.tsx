@@ -28,7 +28,7 @@ import { PlanSourceBadge, PlanStatusBadge } from "@/components/workouts/plan-bad
 import { memberPlans } from "@/server/modules/workouts/service";
 import { ClipboardList, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { sequential } from "@/server/db/tx";
+import { sequential } from "@/server/db/scope";
 import { listProgress, listWorkoutLogs } from "@/server/modules/workouts/tracking";
 
 export const metadata: Metadata = { title: "Member" };

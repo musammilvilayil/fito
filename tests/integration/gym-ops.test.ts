@@ -17,12 +17,13 @@ import { sellMembership } from "@/server/modules/memberships/service";
 import { createMember, createMemberInvite } from "@/server/modules/members/service";
 import { createPlan } from "@/server/modules/plans/service";
 import { inviteStaff } from "@/server/modules/staff/service";
-import { adminPool, contextFor, meta, newGym, resetDb, uniquePhone } from "../support/db";
+import { zonedTime } from "@/server/modules/gym-time";
+import { addVisit, contextFor, meta, newGym, resetDb, testDb, uniquePhone } from "../support/db";
 
 const base = { email: null, gender: null, dateOfBirth: null, address: null, emergencyContactName: null, emergencyContactPhone: null, notes: null, joinedOn: null, assignedTrainerId: null };
 const status = (e: unknown) => (e instanceof AppError ? e.status : String(e));
 const code = (e: unknown) => (e instanceof AppError ? e.code : String(e));
-const q = (text: string, params: unknown[] = []) => adminPool().query(text, params);
+const gymDoc = async (id: string) => (await (await testDb()).collection<{ _id: string; settings: { availableEquipment?: string[] }; entranceToken: string; exitToken: string }>("gyms").findOne({ _id: id }))!;
 
 async function staff(owner: GymContext, role: "trainer" | "receptionist") {
   const inv = await inGym(owner, (tx) => inviteStaff(tx, owner, { fullName: role, phone: uniquePhone(), email: null, role, specializations: [] }));
@@ -88,7 +89,7 @@ describe("equipment list", () => {
       ["Hammer Strength Row", 1],
     ]);
     expect(list.totalPieces).toBe(29);
-    const settings = (await q(`select settings->'availableEquipment' as e from gyms where id = $1`, [owner.gym.id])).rows[0].e;
+    const settings = (await gymDoc(owner.gym.id)).settings.availableEquipment;
     expect(settings).toEqual(["body only", "dumbbell", "machine"]);
 
     await inGym(owner, (tx) => removeEquipment(tx, owner, tm.id));
@@ -138,8 +139,7 @@ describe("entrance and exit QR", () => {
 
   it("checks the scanning member in and out, once, and refuses everyone else", async () => {
     const { ctx: owner, token: ownerTok } = await newGym("Door Gym");
-    const { rows } = await q(`select entrance_token, exit_token from gyms where id = $1`, [owner.gym.id]);
-    const { entrance_token: entrance, exit_token: exit } = rows[0];
+    const { entranceToken: entrance, exitToken: exit } = await gymDoc(owner.gym.id);
     const m = await member(owner);
 
     // Exit before entering.
@@ -150,8 +150,8 @@ describe("entrance and exit QR", () => {
     const out = await scanGymCode(m.session, exit);
     expect(out).toMatchObject({ direction: "out", status: "checked_out" });
     expect(await scanGymCode(m.session, exit)).toMatchObject({ status: "already_checked_out" });
-    const visit = await q(`select method, check_out_at is not null as out from attendance where member_id = $1`, [m.id]);
-    expect(visit.rows).toEqual([{ method: "qr", out: true }]);
+    const visit = await (await testDb()).collection("attendance").find({ memberId: m.id }).toArray();
+    expect(visit.map((v) => ({ method: v.method, out: v.checkOutAt !== null }))).toEqual([{ method: "qr", out: true }]);
 
     // Unknown code, a member of another gym, staff, and an expired member.
     expect(status(await scanGymCode(m.session, "x".repeat(40)).catch((e) => e))).toBe(404);
@@ -175,21 +175,13 @@ describe("live crowd", () => {
     for (let i = 0; i < 6; i++) ids.push((await inGym(owner, (tx) => createMember(tx, owner, { ...base, fullName: `Crowd ${i}`, phone: uniquePhone() })))!.id);
     // Today: 3 inside (no check-out, recent), 1 left already.
     for (const [i, out] of [[0, false], [1, false], [2, false], [3, true]] as const) {
-      await q(
-        `insert into attendance (gym_id, member_id, check_in_at, check_in_date, check_out_at, method) values ($1, $2, now() - interval '20 minutes', $3, $4, 'qr')`,
-        [owner.gym.id, ids[i], today, out ? new Date() : null],
-      );
+      await addVisit(owner.gym.id, ids[i]!, new Date(Date.now() - 20 * 60_000), { checkOutAt: out ? new Date() : null });
     }
     // Same weekday in the last weeks: busy at 7 am and 6 pm.
     for (let w = 1; w <= 3; w++) {
       const day = addDays(today, -7 * w);
       for (const [i, hour] of [[0, 7], [1, 7], [2, 18], [3, 18], [4, 18]] as const) {
-        await q(`insert into attendance (gym_id, member_id, check_in_at, check_in_date, method) values ($1, $2, ($3::date + make_interval(hours => $4)) at time zone 'Asia/Kolkata', $3, 'qr')`, [
-          owner.gym.id,
-          ids[i],
-          day,
-          hour,
-        ]);
+        await addVisit(owner.gym.id, ids[i]!, zonedTime(day, `${String(hour).padStart(2, "0")}:00`, "Asia/Kolkata"));
       }
     }
     const m = await member(owner);

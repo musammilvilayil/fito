@@ -8,7 +8,7 @@ import { hasPermission, inGym } from "@/server/auth/context";
 import { requireStaffContext } from "@/server/auth/page";
 import { getMember } from "@/server/modules/members/service";
 import { listTrainers } from "@/server/modules/staff/service";
-import { sequential } from "@/server/db/tx";
+import { sequential } from "@/server/db/scope";
 
 export const metadata: Metadata = { title: "Edit member" };
 

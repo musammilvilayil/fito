@@ -1,48 +1,31 @@
-import { readFileSync } from "node:fs";
-import { Pool } from "pg";
+import { randomUUID } from "node:crypto";
+import type { Db } from "mongodb";
 import { resolveGymContext, type GymContext } from "@/server/auth/context";
 import { resolveSession } from "@/server/auth/session";
+import { ensureIndexes } from "@/server/db/indexes";
+import { mongoDb } from "@/server/db/mongo";
 import { registerGymOwner } from "@/server/modules/auth/service";
+import { seedExerciseLibrary } from "../../scripts/lib/db-tasks";
 
-let admin: Pool | undefined;
-
-/** Owner connection for test setup only (bypasses row-level security). */
-export function adminPool(): Pool {
-  admin ??= new Pool({ connectionString: process.env.TEST_DATABASE_ADMIN_URL, max: 2 });
-  return admin;
+/** Direct database access for test setup and assertions (no tenant scope). */
+export function testDb(): Promise<Db> {
+  return mongoDb();
 }
 
+let prepared = false;
+
+/** Empties every collection (keeping the global exercise library) and makes sure indexes exist. */
 export async function resetDb() {
-  const tables = await adminPool().query<{ tablename: string }>(
-    "select tablename from pg_tables where schemaname = 'public' and tablename <> 'exercises'",
-  );
-  const list = tables.rows.map((r) => `"${r.tablename}"`).join(", ");
-  // Truncating gyms cascades to exercises (FK), so reload the global library.
-  await adminPool().query(`truncate ${list} restart identity cascade`);
-  await seedExercises();
-}
-
-type SeedExercise = {
-  id: string; name: string; category: string; equipment: string; level: string; mechanic: string | null; force: string | null;
-  primaryMuscles: string[]; secondaryMuscles: string[]; instructions: string[]; images: string[]; riskTags: string[];
-};
-let seedRows: SeedExercise[] | undefined;
-
-async function seedExercises() {
-  const { rows } = await adminPool().query<{ n: number }>("select count(*)::int as n from exercises where gym_id is null");
-  if (rows[0]!.n > 0) return;
-  seedRows ??= JSON.parse(readFileSync("db/seed/exercises.json", "utf8")) as SeedExercise[];
-  const col = <K extends keyof SeedExercise>(k: K) => seedRows!.map((r) => r[k]);
-  const arr = (k: "primaryMuscles" | "secondaryMuscles" | "instructions" | "images" | "riskTags") => seedRows!.map((r) => JSON.stringify(r[k]));
-  await adminPool().query(
-    `insert into exercises (id, gym_id, name, category, equipment, level, mechanic, force, primary_muscles, secondary_muscles, instructions, images, risk_tags)
-     select id, null, name, category, equipment, level, mechanic, force,
-       array(select jsonb_array_elements_text(pm)), array(select jsonb_array_elements_text(sm)),
-       array(select jsonb_array_elements_text(ins)), array(select jsonb_array_elements_text(img)), array(select jsonb_array_elements_text(rt))
-     from unnest($1::text[], $2::text[], $3::text[], $4::text[], $5::text[], $6::text[], $7::text[], $8::jsonb[], $9::jsonb[], $10::jsonb[], $11::jsonb[], $12::jsonb[])
-       as t(id, name, category, equipment, level, mechanic, force, pm, sm, ins, img, rt)`,
-    [col("id"), col("name"), col("category"), col("equipment"), col("level"), col("mechanic"), col("force"), arr("primaryMuscles"), arr("secondaryMuscles"), arr("instructions"), arr("images"), arr("riskTags")],
-  );
+  const db = await mongoDb();
+  if (!prepared) {
+    await ensureIndexes(db);
+    prepared = true;
+  }
+  for (const { name } of await db.listCollections({}, { nameOnly: true }).toArray()) {
+    if (name.startsWith("system.")) continue;
+    await db.collection(name).deleteMany(name === "exercises" ? { gymId: { $ne: null } } : {});
+  }
+  if ((await db.collection("exercises").countDocuments({ gymId: null })) === 0) await seedExerciseLibrary(db);
 }
 
 export const meta = { ip: "127.0.0.1", userAgent: "vitest" };
@@ -72,4 +55,25 @@ export async function contextFor(token: string, gymId?: string): Promise<GymCont
   const r = await resolveGymContext(session, gymId);
   if (r.kind !== "ok") throw new Error(`no gym context: ${r.kind}`);
   return r.ctx;
+}
+
+/** Inserts a past check-in directly (history for reports and streaks). */
+export async function addVisit(gymId: string, memberId: string, checkInAt: Date, opts: { method?: "qr" | "manual"; checkOutAt?: Date | null } = {}) {
+  const { localDateOf, localHourOf } = await import("@/server/modules/gym-time");
+  const gym = await (await testDb()).collection<{ _id: string; timezone: string }>("gyms").findOne({ _id: gymId });
+  const tz = gym?.timezone ?? "Asia/Kolkata";
+  await (await testDb()).collection("attendance").insertOne({
+    _id: randomUUID() as never,
+    gymId,
+    memberId,
+    checkInAt,
+    checkInDate: localDateOf(checkInAt, tz),
+    checkInHour: localHourOf(checkInAt, tz),
+    checkOutAt: opts.checkOutAt ?? null,
+    method: opts.method ?? "qr",
+    overrideReason: null,
+    recordedByUserId: null,
+    selfScan: false,
+    createdAt: checkInAt,
+  });
 }

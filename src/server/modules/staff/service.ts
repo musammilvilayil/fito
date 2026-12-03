@@ -1,12 +1,11 @@
 import "server-only";
-import { and, asc, eq, ne, or, sql } from "drizzle-orm";
 import type { z } from "zod";
 import type { StaffRole } from "@/shared/permissions";
 import type { staffInviteSchema, staffUpdateSchema } from "@/shared/schemas/gym";
 import { hashToken, randomToken } from "../../auth/crypto";
 import { requirePermission, type GymContext } from "../../auth/context";
-import { gymStaff, members, passwordResetTokens } from "../../db/schema";
-import type { Tx } from "../../db/tx";
+import type { Tx } from "../../db/scope";
+import type { GymStaffDoc } from "../../db/types";
 import { env } from "../../env";
 import { badRequest, conflict, forbidden, notFound } from "../../errors";
 import { audit } from "../audit";
@@ -35,77 +34,74 @@ function assertCanManageRole(ctx: GymContext, role: StaffRole) {
 }
 
 export async function listStaff(tx: Tx, ctx: GymContext) {
-  return tx
-    .select({
-      id: gymStaff.id,
-      fullName: gymStaff.fullName,
-      email: gymStaff.email,
-      phone: gymStaff.phone,
-      role: gymStaff.role,
-      status: gymStaff.status,
-      specializations: gymStaff.specializations,
-      bio: gymStaff.bio,
-      userId: gymStaff.userId,
-      inviteExpiresAt: gymStaff.inviteExpiresAt,
-      createdAt: gymStaff.createdAt,
-      assignedMembers: sql<number>`(select count(*)::int from members m where m.assigned_trainer_id = "gym_staff"."id" and m.status = 'active')`,
-    })
-    .from(gymStaff)
-    .where(eq(gymStaff.gymId, ctx.gym.id))
-    .orderBy(asc(gymStaff.role), asc(gymStaff.fullName));
+  const rows = await tx.gymStaff.find({}).toArray();
+  const counts = await tx.members
+    .aggregate<{ _id: string; n: number }>([
+      { $match: { status: "active", assignedTrainerId: { $ne: null } } },
+      { $group: { _id: "$assignedTrainerId", n: { $sum: 1 } } },
+    ])
+    .toArray();
+  const byTrainer = new Map(counts.map((c) => [c._id, c.n]));
+  return rows
+    .sort((a, b) => ROLE_ORDER.indexOf(a.role) - ROLE_ORDER.indexOf(b.role) || a.fullName.localeCompare(b.fullName))
+    .map((r) => ({
+      id: r._id,
+      fullName: r.fullName,
+      email: r.email,
+      phone: r.phone,
+      role: r.role,
+      status: r.status,
+      specializations: r.specializations,
+      bio: r.bio,
+      userId: r.userId,
+      inviteExpiresAt: r.inviteExpiresAt,
+      createdAt: r.createdAt,
+      assignedMembers: byTrainer.get(r._id) ?? 0,
+    }));
 }
 
+// Same order as the old Postgres enum.
+const ROLE_ORDER: StaffRole[] = ["owner", "manager", "trainer", "receptionist"];
+
 export async function listTrainers(tx: Tx, ctx: GymContext) {
-  return tx
-    .select({ id: gymStaff.id, fullName: gymStaff.fullName, specializations: gymStaff.specializations })
-    .from(gymStaff)
-    .where(
-      and(
-        eq(gymStaff.gymId, ctx.gym.id),
-        ne(gymStaff.status, "disabled"),
-        or(eq(gymStaff.role, "trainer"), eq(gymStaff.role, "owner"), eq(gymStaff.role, "manager")),
-      ),
-    )
-    .orderBy(asc(gymStaff.fullName));
+  const rows = await tx.gymStaff
+    .find({ status: { $ne: "disabled" }, role: { $in: ["trainer", "owner", "manager"] } }, { projection: { fullName: 1, specializations: 1 } })
+    .sort({ fullName: 1 })
+    .toArray();
+  return rows.map((r) => ({ id: r._id, fullName: r.fullName, specializations: r.specializations }));
 }
 
 export async function inviteStaff(tx: Tx, ctx: GymContext, input: z.output<typeof staffInviteSchema>) {
   requirePermission(ctx, "staff.manage");
   assertCanManageRole(ctx, input.role);
   const invite = newInvite();
-  const [row] = await tx
-    .insert(gymStaff)
-    .values({
-      gymId: ctx.gym.id,
-      fullName: input.fullName,
-      email: input.email,
-      phone: input.phone,
-      role: input.role,
-      status: "invited",
-      specializations: input.specializations,
-      inviteTokenHash: invite.tokenHash,
-      inviteExpiresAt: invite.expiresAt,
-    })
-    .returning({ id: gymStaff.id });
-  await audit(tx, ctx, "staff.invite", "gym_staff", row!.id, { role: input.role });
-  return { id: row!.id, inviteUrl: inviteUrl(invite.token), expiresAt: invite.expiresAt };
+  const now = new Date();
+  const row = await tx.gymStaff.insertOne({
+    userId: null,
+    fullName: input.fullName,
+    email: input.email,
+    phone: input.phone,
+    role: input.role,
+    status: "invited",
+    specializations: input.specializations,
+    bio: null,
+    inviteTokenHash: invite.tokenHash,
+    inviteExpiresAt: invite.expiresAt,
+    createdAt: now,
+    updatedAt: now,
+  });
+  await audit(tx, ctx, "staff.invite", "gym_staff", row._id, { role: input.role });
+  return { id: row._id, inviteUrl: inviteUrl(invite.token), expiresAt: invite.expiresAt };
 }
 
 async function getStaff(tx: Tx, ctx: GymContext, staffId: string) {
-  const [row] = await tx
-    .select()
-    .from(gymStaff)
-    .where(and(eq(gymStaff.id, staffId), eq(gymStaff.gymId, ctx.gym.id)));
+  const row = await tx.gymStaff.byId(staffId);
   if (!row) throw notFound("Staff member not found.");
   return row;
 }
 
-async function activeOwnerCount(tx: Tx, ctx: GymContext) {
-  const [r] = await tx
-    .select({ n: sql<number>`count(*)::int` })
-    .from(gymStaff)
-    .where(and(eq(gymStaff.gymId, ctx.gym.id), eq(gymStaff.role, "owner"), eq(gymStaff.status, "active")));
-  return r?.n ?? 0;
+async function activeOwnerCount(tx: Tx) {
+  return tx.gymStaff.countDocuments({ role: "owner", status: "active" });
 }
 
 export async function updateStaff(tx: Tx, ctx: GymContext, staffId: string, input: z.output<typeof staffUpdateSchema>) {
@@ -118,14 +114,14 @@ export async function updateStaff(tx: Tx, ctx: GymContext, staffId: string, inpu
     current.role === "owner" &&
     current.status === "active" &&
     ((input.role && input.role !== "owner") || input.status === "disabled");
-  if (losingOwner && (await activeOwnerCount(tx, ctx)) <= 1) {
+  if (losingOwner && (await activeOwnerCount(tx)) <= 1) {
     throw badRequest("A gym needs at least one active owner. Make someone else an owner first.");
   }
   if (input.status === "active" && current.status === "invited") {
     throw badRequest("This person hasn't accepted their invite yet.");
   }
 
-  const patch: Partial<typeof gymStaff.$inferInsert> = { updatedAt: new Date() };
+  const patch: Partial<GymStaffDoc> = { updatedAt: new Date() };
   if (input.fullName !== undefined) patch.fullName = input.fullName;
   if (input.email !== undefined) patch.email = input.email;
   if (input.phone !== undefined) patch.phone = input.phone;
@@ -134,12 +130,13 @@ export async function updateStaff(tx: Tx, ctx: GymContext, staffId: string, inpu
   if (input.specializations !== undefined) patch.specializations = input.specializations;
   if (input.bio !== undefined) patch.bio = input.bio;
 
-  const [row] = await tx.update(gymStaff).set(patch).where(eq(gymStaff.id, staffId)).returning();
+  const row = await tx.gymStaff.findOneAndUpdate({ _id: staffId }, { $set: patch });
   await audit(tx, ctx, "staff.update", "gym_staff", staffId, {
     role: input.role,
     status: input.status,
   });
-  return row!;
+  const { _id, ...rest } = row!;
+  return { id: _id, ...rest };
 }
 
 export async function regenerateStaffInvite(tx: Tx, ctx: GymContext, staffId: string) {
@@ -148,10 +145,10 @@ export async function regenerateStaffInvite(tx: Tx, ctx: GymContext, staffId: st
   assertCanManageRole(ctx, current.role);
   if (current.userId) throw conflict("This person has already joined.");
   const invite = newInvite();
-  await tx
-    .update(gymStaff)
-    .set({ inviteTokenHash: invite.tokenHash, inviteExpiresAt: invite.expiresAt, status: "invited", updatedAt: new Date() })
-    .where(eq(gymStaff.id, staffId));
+  await tx.gymStaff.updateOne(
+    { _id: staffId },
+    { $set: { inviteTokenHash: invite.tokenHash, inviteExpiresAt: invite.expiresAt, status: "invited", updatedAt: new Date() } },
+  );
   await audit(tx, ctx, "staff.invite_regenerate", "gym_staff", staffId);
   return { inviteUrl: inviteUrl(invite.token), expiresAt: invite.expiresAt };
 }
@@ -173,10 +170,7 @@ export async function createPasswordResetLink(
     userId = staff.userId;
   } else {
     requirePermission(ctx, "members.manage");
-    const [m] = await tx
-      .select({ userId: members.userId })
-      .from(members)
-      .where(and(eq(members.id, target.id), eq(members.gymId, ctx.gym.id)));
+    const m = await tx.members.findOne({ _id: target.id }, { projection: { userId: 1 } });
     if (!m) throw notFound("Member not found.");
     userId = m.userId;
   }
@@ -184,9 +178,10 @@ export async function createPasswordResetLink(
   if (userId === ctx.user.id) throw badRequest("Use 'Change password' in your account settings instead.");
 
   const token = randomToken();
-  await tx.insert(passwordResetTokens).values({
-    gymId: ctx.gym.id,
+  await tx.passwordResetTokens.insertOne({
     userId,
+    usedAt: null,
+    createdAt: new Date(),
     tokenHash: hashToken(token),
     expiresAt: new Date(Date.now() + RESET_TTL_HOURS * 3_600_000),
     createdByUserId: ctx.user.id,

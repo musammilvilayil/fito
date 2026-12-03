@@ -65,6 +65,10 @@ export const gymSettingsSchema = z
     /** off: ignore batches · warn: allow, but show it · enforce: refuse outside the batch (owners can override). */
     batchPolicy: z.enum(["off", "warn", "enforce"]).default("warn"),
     crowdCapacity: z.coerce.number().int().min(5, "At least 5").max(2000).default(40),
+    /** Staff are alerted when the estimated crowd reaches this share of capacity. */
+    crowdAlertPercent: z.coerce.number().int().min(50).max(150).default(90),
+    /** Accept Gym Transfer requests from members of other FITO gyms. */
+    acceptTransfers: z.boolean().default(true),
   })
   .refine((v) => v.morningStart < v.morningEnd, { message: "Morning batch must end after it starts", path: ["morningEnd"] })
   .refine((v) => v.eveningStart < v.eveningEnd, { message: "Evening batch must end after it starts", path: ["eveningEnd"] });

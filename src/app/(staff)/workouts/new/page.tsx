@@ -7,7 +7,7 @@ import { requireStaffContext } from "@/server/auth/page";
 import { getMember, listMembers } from "@/server/modules/members/service";
 import { aiUsage } from "@/server/modules/workouts/service";
 import { NewPlanForm } from "./new-plan-form";
-import { sequential } from "@/server/db/tx";
+import { sequential } from "@/server/db/scope";
 
 export const metadata: Metadata = { title: "New workout plan" };
 

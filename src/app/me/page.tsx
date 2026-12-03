@@ -18,7 +18,7 @@ import { inGym } from "@/server/auth/context";
 import { requireMemberContext } from "@/server/auth/page";
 import { assistantAvailability } from "@/server/modules/assistant/service";
 import { gymCrowd } from "@/server/modules/attendance/crowd";
-import { sequential } from "@/server/db/tx";
+import { sequential } from "@/server/db/scope";
 import { gymToday } from "@/server/modules/members/service";
 import { memberHome } from "@/server/modules/portal/service";
 import { CheckInQr } from "./check-in-qr";

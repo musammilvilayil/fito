@@ -4,8 +4,8 @@
  *   npm run db:seed-demo
  *   npm run db:seed-demo -- --name "Kochi Fitness Hub" --owner "Sajan Mathew" --password "something-long"
  *
- * Needs DATABASE_URL (fito_app) and DATABASE_ADMIN_URL (owner), from the
- * environment or .env.local. On an https APP_URL (a live server) it refuses
+ * Needs MONGODB_URI (and optionally MONGODB_DB), from the environment or
+ * .env.local; run npm run db:setup-local (or db:migrate) first. On an https APP_URL (a live server) it refuses
  * unless you add --confirm: demo data is best kept on a separate demo
  * deployment.
  *
@@ -15,7 +15,10 @@
  */
 import { existsSync } from "node:fs";
 import { parseArgs } from "node:util";
-import { pool } from "../src/server/db/client";
+import { closeMongo } from "../src/server/db/mongo";
+import { seedExerciseLibrary } from "./lib/db-tasks";
+import { mongoDb } from "../src/server/db/mongo";
+import { ensureIndexes } from "../src/server/db/indexes";
 import { seedDemo } from "./demo-seed";
 
 if (existsSync(".env.local")) process.loadEnvFile(".env.local");
@@ -30,15 +33,19 @@ const { values: args } = parseArgs({
 });
 
 async function main() {
-  if (!process.env.DATABASE_URL || !process.env.DATABASE_ADMIN_URL) {
-    throw new Error("Set DATABASE_URL (fito_app) and DATABASE_ADMIN_URL (owner), or create .env.local.");
+  if (!process.env.MONGODB_URI) {
+    throw new Error("Set MONGODB_URI (see .env.example), or run npm run db:setup-local to create .env.local.");
   }
   // GitHub Codespaces are development machines even though their address is https.
   if ((process.env.APP_URL ?? "").startsWith("https://") && !args.confirm && process.env.CODESPACES !== "true") {
     throw new Error("APP_URL is https, so this looks like a live server. Keep demo data on a separate demo deployment, or re-run with --confirm.");
   }
   try {
-    const r = await seedDemo({ name: args.name, owner: args.owner, password: args.password, adminUrl: process.env.DATABASE_ADMIN_URL });
+    // Plans are built from the exercise library, so make sure it (and the indexes) exist.
+    const db = await mongoDb();
+    await ensureIndexes(db);
+    if ((await db.collection("exercises").countDocuments({ gymId: null })) === 0) await seedExerciseLibrary(db);
+    const r = await seedDemo({ name: args.name, owner: args.owner, password: args.password });
     const c = r.counts;
     if (r.replaced) console.log("Replaced the previous demo gym.");
     console.log(`
@@ -53,7 +60,7 @@ Sign in at /login with password "${args.password}":
   Member   ${r.logins.member}  (${r.demoMemberName}, member app)
 `);
   } finally {
-    await pool().end();
+    await closeMongo();
   }
 }
 

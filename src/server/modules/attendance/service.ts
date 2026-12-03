@@ -1,17 +1,17 @@
 import "server-only";
-import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { addDays, diffDays, formatDate, type ISODate } from "@/shared/dates";
 import { BATCH_LABELS, batchHoursLabel, batchHoursOf, inBatch, timeIn } from "@/shared/batches";
 import { CAN_CHECK_IN, STANDING_LABELS, type MemberStanding } from "@/shared/membership";
 import { parseQrPayload, type checkInSchema } from "@/shared/schemas/attendance";
 import { hasPermission, requirePermission, type GymContext } from "../../auth/context";
-import { attendance, members } from "../../db/schema";
-import type { Tx } from "../../db/tx";
+import { escapeRegex, type Tx } from "../../db/scope";
+import type { AttendanceDoc } from "../../db/types";
 import { AppError, badRequest, forbidden, notFound, uniqueViolation } from "../../errors";
 import { audit } from "../audit";
 import { getMember, gymToday } from "../members/service";
-import { duesForMember } from "../payments/service";
+import { maybeAlertCapacity } from "./crowd";
+import { duesForMember, localHourOf } from "../payments/service";
 
 export type CheckInResult = {
   status: "checked_in";
@@ -43,13 +43,10 @@ async function findMemberId(tx: Tx, ctx: GymContext, input: z.output<typeof chec
   if (input.memberId) return input.memberId;
   const token = parseQrPayload(input.qr ?? "");
   if (!token) throw new CheckInRefused("invalid_qr", "This isn't a FITO member QR code.");
-  const [m] = await tx
-    .select({ id: members.id })
-    .from(members)
-    .where(and(eq(members.gymId, ctx.gym.id), eq(members.qrToken, token)));
+  const m = await tx.members.findOne({ qrToken: token }, { projection: { _id: 1 } });
   // A code from another gym, or an old (regenerated) code, is not found.
   if (!m) throw new CheckInRefused("unknown_qr", "QR code not recognised. It may be from another gym or replaced by a newer code.");
-  return m.id;
+  return m._id;
 }
 
 /**
@@ -118,11 +115,8 @@ async function recordCheckIn(
 
   const today = gymToday(ctx);
   const alreadyIn = async () => {
-    const [existing] = await tx
-      .select({ at: attendance.checkInAt })
-      .from(attendance)
-      .where(and(eq(attendance.gymId, ctx.gym.id), eq(attendance.memberId, member.id), eq(attendance.checkInDate, today)));
-    return existing?.at ?? null;
+    const existing = await tx.attendance.findOne({ memberId: member.id, checkInDate: today }, { projection: { checkInAt: 1 } });
+    return existing?.checkInAt ?? null;
   };
   const refuseDuplicate = (at: Date | null): never => {
     const time = at?.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", timeZone: ctx.gym.timezone });
@@ -131,30 +125,33 @@ async function recordCheckIn(
   const earlier = await alreadyIn();
   if (earlier) refuseDuplicate(earlier);
 
-  let row: typeof attendance.$inferSelect;
+  let row: AttendanceDoc;
   try {
-    [row] = (await tx
-      .insert(attendance)
-      .values({
-        gymId: ctx.gym.id,
-        memberId: member.id,
-        checkInDate: today,
-        method: opts.method,
-        overrideReason: overridden ? input.overrideReason : null,
-        recordedByUserId: ctx.user.id,
-      })
-      .returning()) as [typeof attendance.$inferSelect];
+    const now = new Date();
+    row = await tx.attendance.insertOne({
+      memberId: member.id,
+      checkInAt: now,
+      checkInDate: today,
+      checkInHour: localHourOf(now, ctx.gym.timezone),
+      checkOutAt: null,
+      method: opts.method,
+      overrideReason: overridden ? input.overrideReason : null,
+      recordedByUserId: ctx.user.id,
+      selfScan: opts.self,
+      createdAt: now,
+    });
   } catch (err) {
     // Two scans at the same instant: the unique index lets only one through.
     // (The transaction is aborted now, so don't query again.)
     if (uniqueViolation(err) === "attendance_member_day_key") refuseDuplicate(null);
     throw err;
   }
-  if (overridden) await audit(tx, ctx, "attendance.override", "attendance", row.id, { reason: input.overrideReason });
+  if (overridden) await audit(tx, ctx, "attendance.override", "attendance", row._id, { reason: input.overrideReason });
+  await maybeAlertCapacity(tx, ctx);
   const daysLeft = member.current ? diffDays(today, member.current.validUntil) : null;
   return {
     status: "checked_in",
-    attendanceId: row.id,
+    attendanceId: row._id,
     checkInAt: row.checkInAt,
     overridden,
     batchNote,
@@ -172,15 +169,12 @@ async function recordCheckIn(
 export async function selfCheckOut(tx: Tx, ctx: GymContext) {
   if (!ctx.memberId) throw forbidden("Only members can check themselves out.");
   const today = gymToday(ctx);
-  const [visit] = await tx
-    .select()
-    .from(attendance)
-    .where(and(eq(attendance.gymId, ctx.gym.id), eq(attendance.memberId, ctx.memberId), eq(attendance.checkInDate, today)));
+  const visit = await tx.attendance.findOne({ memberId: ctx.memberId, checkInDate: today });
   if (!visit) throw new CheckInRefused("not_checked_in", "You haven't checked in today. Scan the entrance code when you arrive.");
   if (visit.checkOutAt) {
     return { status: "already_checked_out" as const, checkInAt: visit.checkInAt, checkOutAt: visit.checkOutAt, minutes: minutesBetween(visit.checkInAt, visit.checkOutAt) };
   }
-  const [row] = await tx.update(attendance).set({ checkOutAt: new Date() }).where(eq(attendance.id, visit.id)).returning();
+  const row = await tx.attendance.findOneAndUpdate({ _id: visit._id }, { $set: { checkOutAt: new Date() } });
   return { status: "checked_out" as const, checkInAt: row!.checkInAt, checkOutAt: row!.checkOutAt!, minutes: minutesBetween(row!.checkInAt, row!.checkOutAt!) };
 }
 
@@ -188,23 +182,85 @@ const minutesBetween = (a: Date, b: Date) => Math.max(0, Math.round((b.getTime()
 
 export async function checkOut(tx: Tx, ctx: GymContext, attendanceId: string) {
   requirePermission(ctx, "attendance.record");
-  const [row] = await tx
-    .update(attendance)
-    .set({ checkOutAt: new Date() })
-    .where(and(eq(attendance.id, attendanceId), eq(attendance.gymId, ctx.gym.id), isNull(attendance.checkOutAt)))
-    .returning({ id: attendance.id });
-  if (!row) throw badRequest("Already checked out, or not found.");
+  const r = await tx.attendance.updateOne({ _id: attendanceId, checkOutAt: null }, { $set: { checkOutAt: new Date() } });
+  if (r.matchedCount === 0) throw badRequest("Already checked out, or not found.");
 }
 
 /** Removes a check-in recorded by mistake (owner/manager), with an audit entry. */
 export async function deleteCheckIn(tx: Tx, ctx: GymContext, attendanceId: string) {
   requirePermission(ctx, "attendance.override");
-  const [row] = await tx
-    .delete(attendance)
-    .where(and(eq(attendance.id, attendanceId), eq(attendance.gymId, ctx.gym.id)))
-    .returning({ memberId: attendance.memberId, date: attendance.checkInDate });
+  const row = await tx.attendance.findOneAndDelete({ _id: attendanceId });
   if (!row) throw notFound("Check-in not found.");
-  await audit(tx, ctx, "attendance.delete", "attendance", attendanceId, row);
+  await audit(tx, ctx, "attendance.delete", "attendance", attendanceId, { memberId: row.memberId, date: row.checkInDate });
+}
+
+/**
+ * Staff correct a visit's times (a forgotten check-out, a scan at the wrong
+ * time). The reason is required and audited; occupancy estimates use the
+ * corrected times.
+ */
+export async function correctAttendance(
+  tx: Tx,
+  ctx: GymContext,
+  attendanceId: string,
+  input: { checkInTime: string | null; checkOutTime: string | null; reason: string },
+) {
+  requirePermission(ctx, "attendance.override");
+  const row = await tx.attendance.byId(attendanceId);
+  if (!row) throw notFound("Check-in not found.");
+  const tz = ctx.gym.timezone;
+  const at = (time: string) => zonedInstant(row.checkInDate, time, tz);
+  const checkInAt = input.checkInTime ? at(input.checkInTime) : row.checkInAt;
+  const checkOutAt = input.checkOutTime ? at(input.checkOutTime) : row.checkOutAt;
+  if (checkOutAt && checkOutAt < checkInAt) throw badRequest("Check-out can't be before check-in.", { fieldErrors: { checkOutTime: "Before check-in" } });
+  if (checkOutAt && checkOutAt.getTime() > Date.now() + 60_000) throw badRequest("Check-out can't be in the future.", { fieldErrors: { checkOutTime: "In the future" } });
+  await tx.attendance.updateOne(
+    { _id: attendanceId },
+    {
+      $set: {
+        checkInAt,
+        checkInHour: localHourOf(checkInAt, tz),
+        checkOutAt,
+        autoClosed: false,
+        correction: { reason: input.reason, byUserId: ctx.user.id, at: new Date() },
+      },
+    },
+  );
+  await audit(tx, ctx, "attendance.correct", "attendance", attendanceId, {
+    reason: input.reason,
+    before: { checkInAt: row.checkInAt, checkOutAt: row.checkOutAt },
+    after: { checkInAt, checkOutAt },
+  });
+}
+
+/** UTC instant for "HH:MM" on a gym-local date. */
+function zonedInstant(date: ISODate, time: string, timeZone: string): Date {
+  const guess = new Date(`${date}T${time}:00Z`);
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit",
+  }).formatToParts(guess);
+  const get = (t: string) => Number(parts.find((p) => p.type === t)?.value);
+  const asLocal = Date.UTC(get("year"), get("month") - 1, get("day"), get("hour"), get("minute"));
+  return new Date(guess.getTime() - (asLocal - guess.getTime()));
+}
+
+/**
+ * Stale-session reconciliation. Members forget to scan out, so visits still
+ * open after twice the gym's typical session length are closed at
+ * check-in + session length and marked as estimated (autoClosed). Runs
+ * before occupancy is read, so the estimate never counts yesterday's crowd.
+ */
+export async function reconcileStaleVisits(tx: Tx, ctx: GymContext) {
+  const minutes = ctx.gym.settings.sessionMinutes ?? 90;
+  const cutoff = new Date(Date.now() - 2 * minutes * 60_000);
+  const stale = await tx.attendance.find({ checkOutAt: null, checkInAt: { $lt: cutoff } }, { projection: { checkInAt: 1 } }).limit(500).toArray();
+  for (const v of stale) {
+    await tx.attendance.updateOne(
+      { _id: v._id, checkOutAt: null },
+      { $set: { checkOutAt: new Date(v.checkInAt.getTime() + minutes * 60_000), autoClosed: true } },
+    );
+  }
+  return stale.length;
 }
 
 function assertCanView(ctx: GymContext) {
@@ -212,91 +268,98 @@ function assertCanView(ctx: GymContext) {
 }
 
 /** Trainers only see attendance for their assigned members. */
-function scope(ctx: GymContext) {
-  if (hasPermission(ctx, "members.view_all") || hasPermission(ctx, "attendance.record")) return sql`true`;
-  return sql`m.assigned_trainer_id = ${ctx.staffId ?? "00000000-0000-0000-0000-000000000000"}`;
+async function memberScope(tx: Tx, ctx: GymContext): Promise<Record<string, unknown>> {
+  if (hasPermission(ctx, "members.view_all") || hasPermission(ctx, "attendance.record")) return {};
+  const ids = await tx.members.distinct("_id", { assignedTrainerId: ctx.staffId ?? "00000000-0000-0000-0000-000000000000" });
+  return { memberId: { $in: ids } };
 }
 
 export async function listDay(tx: Tx, ctx: GymContext, date: ISODate) {
   assertCanView(ctx);
-  const result = await tx.execute(sql`
-    select a.id, a.check_in_at, a.check_out_at, a.method, a.override_reason, a.member_id,
-      m.full_name, m.member_code, s.full_name as recorded_by,
-      (a.recorded_by_user_id is not null and a.recorded_by_user_id = m.user_id) as self_scan
-    from attendance a
-    join members m on m.id = a.member_id
-    left join gym_staff s on s.user_id = a.recorded_by_user_id and s.gym_id = a.gym_id
-    where a.gym_id = ${ctx.gym.id} and a.check_in_date = ${date}::date and ${scope(ctx)}
-    order by a.check_in_at desc`);
-  return (result.rows as Record<string, unknown>[]).map((r) => ({
-    id: r.id as string,
-    memberId: r.member_id as string,
-    fullName: r.full_name as string,
-    memberCode: r.member_code as string,
-    checkInAt: new Date(r.check_in_at as string),
-    checkOutAt: r.check_out_at ? new Date(r.check_out_at as string) : null,
-    method: r.method as "qr" | "manual",
-    overrideReason: r.override_reason as string | null,
-    recordedBy: r.recorded_by as string | null,
+  const rows = await tx.attendance.find({ checkInDate: date, ...(await memberScope(tx, ctx)) }).sort({ checkInAt: -1 }).toArray();
+  const members = new Map(
+    (await tx.members.find({ _id: { $in: rows.map((r) => r.memberId) } }, { projection: { fullName: 1, memberCode: 1 } }).toArray()).map((m) => [m._id, m]),
+  );
+  const staff = await staffNames(tx, rows.map((r) => r.recordedByUserId));
+  return rows.map((r) => ({
+    id: r._id,
+    memberId: r.memberId,
+    fullName: members.get(r.memberId)?.fullName ?? "",
+    memberCode: members.get(r.memberId)?.memberCode ?? "",
+    checkInAt: r.checkInAt,
+    checkOutAt: r.checkOutAt,
+    method: r.method,
+    overrideReason: r.overrideReason,
+    recordedBy: r.recordedByUserId ? (staff.get(r.recordedByUserId) ?? null) : null,
     /** The member scanned the entrance code themselves. */
-    selfScan: r.self_scan === true,
+    selfScan: r.selfScan === true,
+    autoClosed: r.autoClosed === true,
+    correction: r.correction ? { reason: r.correction.reason, at: r.correction.at } : null,
   }));
+}
+
+async function staffNames(tx: Tx, userIds: (string | null)[]) {
+  const ids = [...new Set(userIds.filter((x): x is string => Boolean(x)))];
+  if (!ids.length) return new Map<string, string>();
+  const rows = await tx.gymStaff.find({ userId: { $in: ids } }, { projection: { userId: 1, fullName: 1 } }).toArray();
+  return new Map(rows.map((r) => [r.userId!, r.fullName]));
 }
 
 /** People probably inside: checked in today, not checked out, within the typical visit length. */
 export async function insideNow(tx: Tx, ctx: GymContext) {
   const minutes = ctx.gym.settings.sessionMinutes ?? 90;
-  const [row] = await tx
-    .select({ n: sql<number>`count(*)::int` })
-    .from(attendance)
-    .where(
-      and(
-        eq(attendance.gymId, ctx.gym.id),
-        eq(attendance.checkInDate, gymToday(ctx)),
-        isNull(attendance.checkOutAt),
-        sql`${attendance.checkInAt} > now() - make_interval(mins => ${minutes})`,
-      ),
-    );
-  return row?.n ?? 0;
+  return tx.attendance.countDocuments({
+    checkInDate: gymToday(ctx),
+    checkOutAt: null,
+    checkInAt: { $gt: new Date(Date.now() - minutes * 60_000) },
+  });
 }
 
 export async function attendanceSummary(tx: Tx, ctx: GymContext) {
   assertCanView(ctx);
   const today = gymToday(ctx);
-  const [row] = (
-    await tx.execute(sql`
-      select
-        count(*) filter (where a.check_in_date = ${today}::date)::int as today,
-        count(*) filter (where a.check_in_date = ${addDays(today, -1)}::date)::int as yesterday,
-        round(count(*) filter (where a.check_in_date between ${addDays(today, -7)}::date and ${addDays(today, -1)}::date) / 7.0, 1)::float as avg7
-      from attendance a join members m on m.id = a.member_id
-      where a.gym_id = ${ctx.gym.id} and a.check_in_date >= ${addDays(today, -7)}::date and ${scope(ctx)}`)
-  ).rows as { today: number; yesterday: number; avg7: number }[];
-  return { today: row?.today ?? 0, yesterday: row?.yesterday ?? 0, avg7: row?.avg7 ?? 0, insideNow: await insideNow(tx, ctx) };
+  const scope = await memberScope(tx, ctx);
+  const rows = await tx.attendance
+    .aggregate<{ _id: ISODate; n: number }>([
+      { $match: { checkInDate: { $gte: addDays(today, -7) }, ...scope } },
+      { $group: { _id: "$checkInDate", n: { $sum: 1 } } },
+    ])
+    .toArray();
+  const by = new Map(rows.map((r) => [r._id, r.n]));
+  let last7 = 0;
+  for (let i = 1; i <= 7; i++) last7 += by.get(addDays(today, -i)) ?? 0;
+  return {
+    today: by.get(today) ?? 0,
+    yesterday: by.get(addDays(today, -1)) ?? 0,
+    avg7: Math.round((last7 / 7) * 10) / 10,
+    insideNow: await insideNow(tx, ctx),
+  };
 }
 
 export async function dailyCounts(tx: Tx, ctx: GymContext, from: ISODate, to: ISODate) {
   assertCanView(ctx);
-  const result = await tx.execute(sql`
-    select d::date as day, count(a.id)::int as n
-    from generate_series(${from}::date, ${to}::date, interval '1 day') d
-    left join attendance a on a.gym_id = ${ctx.gym.id} and a.check_in_date = d::date
-    group by d order by d`);
-  return (result.rows as { day: string | Date; n: number }[]).map((r) => ({
-    day: typeof r.day === "string" ? r.day.slice(0, 10) : r.day.toISOString().slice(0, 10),
-    count: r.n,
-  }));
+  const rows = await tx.attendance
+    .aggregate<{ _id: ISODate; n: number }>([
+      { $match: { checkInDate: { $gte: from, $lte: to } } },
+      { $group: { _id: "$checkInDate", n: { $sum: 1 } } },
+    ])
+    .toArray();
+  const by = new Map(rows.map((r) => [r._id, r.n]));
+  const out: { day: ISODate; count: number }[] = [];
+  for (let d = from; d <= to; d = addDays(d, 1)) out.push({ day: d, count: by.get(d) ?? 0 });
+  return out;
 }
 
 /** Check-ins by hour of day (gym local time) over a range: when the gym is busiest. */
 export async function hourlyCounts(tx: Tx, ctx: GymContext, from: ISODate, to: ISODate) {
   assertCanView(ctx);
-  const result = await tx.execute(sql`
-    select extract(hour from (a.check_in_at at time zone ${ctx.gym.timezone}))::int as hour, count(*)::int as n
-    from attendance a
-    where a.gym_id = ${ctx.gym.id} and a.check_in_date between ${from}::date and ${to}::date
-    group by 1`);
-  const byHour = new Map((result.rows as { hour: number; n: number }[]).map((r) => [r.hour, r.n]));
+  const rows = await tx.attendance
+    .aggregate<{ _id: number; n: number }>([
+      { $match: { checkInDate: { $gte: from, $lte: to } } },
+      { $group: { _id: "$checkInHour", n: { $sum: 1 } } },
+    ])
+    .toArray();
+  const byHour = new Map(rows.map((r) => [r._id, r.n]));
   return Array.from({ length: 24 }, (_, hour) => ({ hour, count: byHour.get(hour) ?? 0 }));
 }
 
@@ -306,21 +369,18 @@ export async function memberAttendance(tx: Tx, ctx: GymContext, memberId: string
     assertCanView(ctx);
     await getMember(tx, ctx, memberId);
   }
-  const visits = await tx
-    .select({ id: attendance.id, date: attendance.checkInDate, checkInAt: attendance.checkInAt, checkOutAt: attendance.checkOutAt, method: attendance.method })
-    .from(attendance)
-    .where(and(eq(attendance.gymId, ctx.gym.id), eq(attendance.memberId, memberId)))
-    .orderBy(desc(attendance.checkInDate))
-    .limit(limit);
+  const visits = (
+    await tx.attendance
+      .find({ memberId }, { projection: { checkInDate: 1, checkInAt: 1, checkOutAt: 1, method: 1 } })
+      .sort({ checkInDate: -1 })
+      .limit(limit)
+      .toArray()
+  ).map((v) => ({ id: v._id, date: v.checkInDate, checkInAt: v.checkInAt, checkOutAt: v.checkOutAt, method: v.method }));
   const today = gymToday(ctx);
   const monthStart = `${today.slice(0, 8)}01`;
-  const [counts] = (
-    await tx.execute(sql`
-      select count(*) filter (where check_in_date >= ${monthStart}::date)::int as this_month,
-             count(*) filter (where check_in_date >= ${addDays(today, -29)}::date)::int as last30,
-             count(*)::int as total
-      from attendance where gym_id = ${ctx.gym.id} and member_id = ${memberId}`)
-  ).rows as { this_month: number; last30: number; total: number }[];
+  const thisMonth = await tx.attendance.countDocuments({ memberId, checkInDate: { $gte: monthStart } });
+  const last30 = await tx.attendance.countDocuments({ memberId, checkInDate: { $gte: addDays(today, -29) } });
+  const total = await tx.attendance.countDocuments({ memberId });
   const dates = new Set(visits.map((v) => v.date));
   // Consecutive days ending today (or yesterday, if they haven't come in yet today).
   let streak = 0;
@@ -329,26 +389,20 @@ export async function memberAttendance(tx: Tx, ctx: GymContext, memberId: string
     streak++;
     cursor = addDays(cursor, -1);
   }
-  return { visits, thisMonth: counts?.this_month ?? 0, last30: counts?.last30 ?? 0, total: counts?.total ?? 0, streak, lastVisit: visits[0]?.date ?? null };
+  return { visits, thisMonth, last30, total, streak, lastVisit: visits[0]?.date ?? null };
 }
 
 /** Members to manually check in: active members matching a search. */
 export async function searchForCheckIn(tx: Tx, ctx: GymContext, q: string) {
   requirePermission(ctx, "attendance.record");
-  const like = `%${q.replace(/[%_\\]/g, (c) => `\\${c}`)}%`;
+  const like = new RegExp(escapeRegex(q), "i");
   const digits = /^[\d\s+()-]+$/.test(q) ? q.replace(/\D/g, "") : "";
-  const rows = await tx
-    .select({ id: members.id, fullName: members.fullName, memberCode: members.memberCode, phone: members.phone })
-    .from(members)
-    .where(
-      and(
-        eq(members.gymId, ctx.gym.id),
-        eq(members.status, "active"),
-        sql`(${members.fullName} ilike ${like} or ${members.memberCode} ilike ${like}${digits.length >= 3 ? sql` or ${members.phone} like ${`%${digits}%`}` : sql``})`,
-      ),
-    )
-    .orderBy(members.fullName)
-    .limit(8);
-  return rows;
+  const or: Record<string, unknown>[] = [{ fullName: like }, { memberCode: like }];
+  if (digits.length >= 3) or.push({ phone: new RegExp(escapeRegex(digits)) });
+  const rows = await tx.members
+    .find({ status: "active", $or: or }, { projection: { fullName: 1, memberCode: 1, phone: 1 } })
+    .sort({ fullName: 1 })
+    .limit(8)
+    .toArray();
+  return rows.map((r) => ({ id: r._id, fullName: r.fullName, memberCode: r.memberCode, phone: r.phone }));
 }
-

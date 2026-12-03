@@ -9,7 +9,7 @@ import { formatDate, formatDateTime, formatTime } from "@/shared/dates";
 import { formatINR } from "@/shared/money";
 import { formatPhone } from "@/shared/phone";
 import { METHOD_LABELS } from "@/shared/schemas/billing";
-import { sequential } from "@/server/db/tx";
+import { sequential } from "@/server/db/scope";
 import { inGym } from "@/server/auth/context";
 import { requireMemberContext } from "@/server/auth/page";
 import { memberAttendance } from "@/server/modules/attendance/service";

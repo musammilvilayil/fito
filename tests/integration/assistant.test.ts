@@ -1,6 +1,5 @@
-import type Anthropic from "@anthropic-ai/sdk";
-import { sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { AiStop, AiTextPart, AiToolCallPart, AiToolResultPart } from "@/server/ai/provider";
 import { inGym, type GymContext } from "@/server/auth/context";
 import { AppError } from "@/server/errors";
 import { setAssistantModelForTests, type AssistantModel, type AssistantRequest } from "@/server/modules/assistant/model";
@@ -14,45 +13,42 @@ import { createPlan } from "@/server/modules/plans/service";
 import { inviteStaff } from "@/server/modules/staff/service";
 import { aiUsage } from "@/server/modules/workouts/service";
 import { listProgress } from "@/server/modules/workouts/tracking";
-import { contextFor, meta, newGym, resetDb, uniquePhone } from "../support/db";
+import { contextFor, meta, newGym, resetDb, testDb, uniquePhone } from "../support/db";
 
-type Step = (req: AssistantRequest) => { content: unknown[]; stop?: Anthropic.Beta.BetaStopReason; model?: string };
+type Step = (req: AssistantRequest) => { parts: (AiTextPart | AiToolCallPart)[]; stop?: AiStop; model?: string };
 
 /** Scripted model: each call takes the next step and records what it was sent. */
 class ScriptModel implements AssistantModel {
-  readonly provider = "anthropic" as const;
+  readonly provider = "gemini";
   requests: AssistantRequest[] = [];
   constructor(
     private steps: Step[],
-    readonly model = "claude-opus-5-5",
+    readonly model = "gemini-test-flash",
   ) {}
   async turn(req: AssistantRequest, onText: (d: string) => void) {
     this.requests.push(structuredClone(req));
     const step = this.steps.shift();
     if (!step) throw new Error("no scripted step left");
-    const { content, stop = "end_turn", model } = step(req);
-    for (const b of content as { type: string; text?: string }[]) if (b.type === "text" && b.text) onText(b.text);
+    const { parts, stop, model } = step(req);
+    for (const p of parts) if (p.type === "text" && p.text) onText(p.text);
     return {
-      id: "msg_test",
-      type: "message",
-      role: "assistant",
+      parts,
+      stop: stop ?? (parts.some((p) => p.type === "tool_call") ? "tool_calls" : "end"),
       model: model ?? this.model,
-      content,
-      stop_reason: stop,
-      stop_sequence: null,
-      usage: { input_tokens: 1000, output_tokens: 100, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 },
-    } as unknown as Anthropic.Beta.BetaMessage;
+      usage: { inputTokens: 1000, outputTokens: 100, cachedTokens: 0 },
+    };
   }
 }
 
-const text = (t: string): Step => () => ({ content: [{ type: "text", text: t }] });
-const callTool = (name: string, input: Record<string, unknown> = {}, id = `toolu_${name}_${Math.random().toString(36).slice(2, 8)}`): Step => () => ({
-  content: [
-    { type: "thinking", thinking: "", signature: "sig-abc" },
-    { type: "tool_use", id, name, input },
-  ],
-  stop: "tool_use",
+const text = (t: string): Step => () => ({ parts: [{ type: "text", text: t }] });
+// Gemini attaches a reasoning signature to tool calls; it must be replayed unchanged.
+const callTool = (name: string, input: Record<string, unknown> = {}, id = `call_${name}_${Math.random().toString(36).slice(2, 8)}`): Step => () => ({
+  parts: [{ type: "tool_call", id, name, input, signature: "sig-abc" }],
 });
+const resultsOf = (req: AssistantRequest) => {
+  const last = req.messages.at(-1)!;
+  return last.role === "user" ? (last.parts.filter((p) => p.type === "tool_result") as AiToolResultPart[]) : [];
+};
 
 const memberBase = { email: null, gender: null, dateOfBirth: null, address: null, emergencyContactName: null, emergencyContactPhone: null, notes: null, joinedOn: null, assignedTrainerId: null };
 
@@ -95,7 +91,7 @@ describe("AI assistant", () => {
   it("is unavailable without a provider and respects the gym's on/off settings", async () => {
     const { owner, memberA } = await setup();
     setAssistantModelForTests(null);
-    expect(assistantAvailability(owner)).toMatchObject({ available: false, reason: expect.stringContaining("Anthropic API key") });
+    expect(assistantAvailability(owner)).toMatchObject({ available: false, reason: expect.stringContaining("Gemini API key") });
     expect(assistantAvailability(memberA).reason).toContain("isn't switched on");
     expect(await turn(memberA, "hi").catch(err)).toBe(503);
 
@@ -147,16 +143,16 @@ describe("AI assistant", () => {
     expect(toolResult).toContain("Monthly");
     // First turn: the person's message, then a context system message.
     const firstReq = model.requests[0]!;
-    expect(firstReq.messages.map((m) => m.role)).toEqual(["user", "system"]);
-    expect(String(firstReq.messages[1]!.content)).toContain("Assistant Gym");
+    expect(firstReq.messages.map((m) => m.role)).toEqual(["user", "context"]);
+    expect(JSON.stringify(firstReq.messages[1])).toContain("Assistant Gym");
     expect(firstReq.system).not.toContain("Assistant Gym"); // volatile facts stay out of the system prompt
 
-    // Second turn replays the stored transcript exactly (including thinking blocks), then appends.
+    // Second turn replays the stored transcript exactly (including reasoning signatures), then appends.
     await turn(memberA, "Thanks", first.threadId);
     const replay = model.requests[2]!.messages;
-    expect(replay.slice(0, 5)).toEqual([...model.requests[1]!.messages, { role: "assistant", content: [{ type: "text", text: "Your Monthly plan is active and ₹700 is due." }] }]);
+    expect(replay.slice(0, 5)).toEqual([...model.requests[1]!.messages, { role: "assistant", parts: [{ type: "text", text: "Your Monthly plan is active and ₹700 is due." }] }]);
     expect(JSON.stringify(replay)).toContain("sig-abc");
-    expect(replay.at(-1)).toEqual({ role: "user", content: "Thanks" }); // same day: no new context message
+    expect(replay.at(-1)).toEqual({ role: "user", parts: [{ type: "text", text: "Thanks" }] }); // same day: no new context message
     expect(model.requests[2]!.system).toBe(firstReq.system);
     expect(model.requests[2]!.tools).toEqual(firstReq.tools);
 
@@ -175,11 +171,11 @@ describe("AI assistant", () => {
     const model = new ScriptModel([callTool("get_revenue", { period: "today" }), callTool("get_my_attendance", { bogus: true }), callTool("propose_progress_entry", { weightKg: 9000 }), text("ok")]);
     setAssistantModelForTests(model);
     await turn(memberA, "Show me the gym's revenue");
-    const results = model.requests.slice(1).map((r) => r.messages.at(-1)!.content as { is_error?: boolean; content: string }[]);
-    expect(results[0]![0]).toMatchObject({ is_error: true, content: expect.stringContaining("Unknown tool") });
+    const results = model.requests.slice(1).map(resultsOf);
+    expect(results[0]![0]).toMatchObject({ isError: true, output: expect.stringContaining("Unknown tool") });
     // Unknown keys are stripped by the schema; the call itself is fine.
-    expect(results[1]![0]!.is_error).toBeUndefined();
-    expect(results[2]![0]).toMatchObject({ is_error: true, content: expect.stringContaining("Invalid input") });
+    expect(results[1]![0]!.isError).toBeUndefined();
+    expect(results[2]![0]).toMatchObject({ isError: true, output: expect.stringContaining("Invalid input") });
   });
 
   it("only saves a proposed change after the person confirms it", async () => {
@@ -204,8 +200,8 @@ describe("AI assistant", () => {
     // The model hears the outcome on the next turn, once.
     await turn(memberA, "Did it save?", first.threadId);
     const note = model.requests[2]!.messages.at(-1)!;
-    expect(note.role).toBe("system");
-    expect(String(note.content)).toContain("confirmed and saved");
+    expect(note.role).toBe("context");
+    expect(JSON.stringify(note)).toContain("confirmed and saved");
     const view = await inGym(memberA, (tx) => getThreadView(tx, memberA, first.threadId!));
     expect(view.turns[1]!.actions[0]).toMatchObject({ status: "confirmed" });
   });
@@ -216,9 +212,9 @@ describe("AI assistant", () => {
     const { threadId } = await turn(memberA, "Hello");
     expect(await inGym(owner, (tx) => getThreadView(tx, owner, threadId!)).catch(err)).toBe(404);
     expect(await inGym(owner, (tx) => listThreads(tx, owner))).toHaveLength(0);
-    // Even a raw query as the app role can't see another user's rows.
-    const visible = await inGym(owner, (tx) => tx.execute(sqlCount));
-    expect(visible.rows[0]).toMatchObject({ n: 0 });
+    // Even an unfiltered read in the owner's scope can't see another person's messages.
+    expect(await inGym(owner, (tx) => tx.assistantMessages.countDocuments())).toBe(0);
+    expect(await (await testDb()).collection("assistantMessages").countDocuments({ userId: memberA.user.id })).toBeGreaterThan(0);
     // The owner sees usage, not content.
     const usage = await inGym(owner, (tx) => assistantUsage(tx, owner));
     expect(usage.turns).toBe(1);
@@ -228,7 +224,7 @@ describe("AI assistant", () => {
   it("handles refusals, failures and a changed setup safely", async () => {
     const { memberA } = await setup();
     // Refusal: a clean reply is stored instead of partial output.
-    setAssistantModelForTests(new ScriptModel([() => ({ content: [{ type: "text", text: "partial" }], stop: "refusal" })]));
+    setAssistantModelForTests(new ScriptModel([() => ({ parts: [{ type: "text", text: "partial" }], stop: "refusal" })]));
     const refused = await turn(memberA, "something odd");
     expect(refused.events).toContainEqual(expect.objectContaining({ type: "replace" }));
     const view = await inGym(memberA, (tx) => getThreadView(tx, memberA, refused.threadId!));
@@ -241,7 +237,7 @@ describe("AI assistant", () => {
     expect((await inGym(memberA, (tx) => listThreads(tx, memberA))).map((t) => t.id)).toEqual([refused.threadId]);
 
     // A different model (or tool set) can't replay the old transcript: start a new thread.
-    setAssistantModelForTests(new ScriptModel([text("new model here")], "claude-sonnet-5-5"));
+    setAssistantModelForTests(new ScriptModel([text("new model here")], "gemini-test-pro"));
     const switched = await turn(memberA, "still there?", refused.threadId);
     expect(switched.events[0]).toMatchObject({ type: "thread", notice: expect.stringContaining("new chat") });
     expect(switched.threadId).not.toBe(refused.threadId);
@@ -256,4 +252,3 @@ describe("AI assistant", () => {
   });
 });
 
-const sqlCount = sql`select count(*)::int as n from assistant_messages`;

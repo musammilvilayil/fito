@@ -7,10 +7,17 @@ import { getMemberOverview } from "@/server/modules/reports/dashboard";
 import { activePlanFor } from "@/server/modules/workouts/service";
 import { addDays } from "@/shared/dates";
 import { DESK_EMAIL, MEMBER_EMAIL, OWNER_EMAIL, seedDemo } from "../../scripts/demo-seed";
-import { adminPool, contextFor, meta, newGym, resetDb, uniquePhone } from "../support/db";
+import { STAFF_ROLES } from "@/shared/permissions";
+import { localDateOf, localHourOf } from "@/server/modules/gym-time";
+import { contextFor, meta, newGym, resetDb, testDb, uniquePhone } from "../support/db";
 
-const opts = () => ({ name: "Test Demo Gym", owner: "Arun Kumar", password: "demo1234", adminUrl: process.env.TEST_DATABASE_ADMIN_URL! });
-const q = (text: string, params: unknown[] = []) => adminPool().query(text, params);
+const opts = () => ({ name: "Test Demo Gym", owner: "Arun Kumar", password: "demo1234" });
+// Untyped direct access for assertions.
+const col = async (name: string) => (await testDb()).collection<Record<string, any>>(name);
+const countBy = async (name: string, field: string, gymId: string) =>
+  Object.fromEntries(
+    (await (await col(name)).aggregate([{ $match: { gymId } }, { $group: { _id: `$${field}`, n: { $sum: 1 } } }]).toArray()).map((r) => [r._id, r.n]),
+  ) as Record<string, number>;
 
 describe("demo data seed", () => {
   let first: Awaited<ReturnType<typeof seedDemo>>;
@@ -31,8 +38,9 @@ describe("demo data seed", () => {
     expect(first.counts.members).toBe(100);
     expect(owner.gym.id).toBe(first.gymId);
     expect(owner.gym.settings.demo).toBe(true);
-    const staff = await q(`select role from gym_staff where gym_id = $1 order by role`, [first.gymId]);
-    expect(staff.rows.map((r) => r.role)).toEqual(["owner", "trainer", "receptionist"]);
+    const staff = await (await col("gymStaff")).find({ gymId: first.gymId }).toArray();
+    const order = (r: string) => STAFF_ROLES.indexOf(r as never);
+    expect(staff.map((r) => r.role).sort((a, b) => order(a) - order(b))).toEqual(["owner", "trainer", "receptionist"]);
     expect(first.counts.memberships).toBeGreaterThan(150);
     expect(first.counts.checkins).toBeGreaterThan(1500);
     expect(first.counts.plans).toBe(28);
@@ -44,63 +52,64 @@ describe("demo data seed", () => {
     expect(o.expiring).toBeGreaterThan(0);
     expect(o.expired).toBeGreaterThan(0);
     expect(o.noMembership).toBeGreaterThan(0);
-    const statuses = await q(`select status, count(*)::int as n from members where gym_id = $1 group by status`, [first.gymId]);
-    expect(statuses.rows.find((r) => r.status === "inactive")?.n).toBe(2);
-    const frozen = await q(`select count(*)::int as n from memberships where gym_id = $1 and frozen_since is not null`, [first.gymId]);
-    expect(frozen.rows[0].n).toBe(3);
+    expect((await countBy("members", "status", first.gymId)).inactive).toBe(2);
+    expect(await (await col("memberships")).countDocuments({ gymId: first.gymId, frozenSince: { $ne: null } })).toBe(3);
     const dues = await inGym(owner, (tx) => duesTotal(tx, owner));
     expect(dues.outstanding).toBeGreaterThan(0);
-    const plans = await q(`select status, count(*)::int as n from workout_plans where gym_id = $1 group by status`, [first.gymId]);
-    expect(Object.fromEntries(plans.rows.map((r) => [r.status, r.n]))).toEqual({ active: 25, pending_review: 3 });
+    expect(await countBy("workoutPlans", "status", first.gymId)).toEqual({ active: 25, pending_review: 3 });
   });
 
   it("only records check-ins in the past, on days with a valid, unfrozen membership", async () => {
-    const bad = await q(
-      `select count(*)::int as n from attendance a
-       where a.gym_id = $1 and (
-         a.check_in_at > now()
-         or (a.check_in_at at time zone 'Asia/Kolkata')::date <> a.check_in_date
-         or (a.check_out_at is not null and a.check_out_at <= a.check_in_at)
-         or not exists (
-           select 1 from memberships m where m.member_id = a.member_id and m.state = 'active'
-             and a.check_in_date between m.start_date and m.end_date
-             and (m.frozen_since is null or a.check_in_date < m.frozen_since)))`,
-      [first.gymId],
+    const visits = await (await col("attendance")).find({ gymId: first.gymId }).toArray();
+    const memberships = await (await col("memberships")).find({ gymId: first.gymId, state: "active" }).toArray();
+    const now = new Date();
+    const bad = visits.filter(
+      (a) =>
+        a.checkInAt > now ||
+        localDateOf(a.checkInAt, "Asia/Kolkata") !== a.checkInDate ||
+        (a.checkOutAt && a.checkOutAt <= a.checkInAt) ||
+        !memberships.some(
+          (m) => m.memberId === a.memberId && m.startDate <= a.checkInDate && a.checkInDate <= m.endDate && (!m.frozenSince || a.checkInDate < m.frozenSince),
+        ),
     );
-    expect(bad.rows[0].n).toBe(0);
-    const span = await q(`select min(check_in_date)::text as first, max(check_in_date)::text as last from attendance where gym_id = $1`, [first.gymId]);
+    expect(bad).toHaveLength(0);
+    const last = visits.map((v) => v.checkInDate as string).sort().at(-1);
     // Up to today, or yesterday when this runs before the gym opens (it opens at 5 am).
-    expect([first.today, addDays(first.today, -1)]).toContain(span.rows[0].last);
+    expect([first.today, addDays(first.today, -1)]).toContain(last);
   });
 
   it("keeps morning-batch members in the morning and evening-batch members in the evening", async () => {
-    const batches = await q(`select batch, count(*)::int as n from members where gym_id = $1 group by 1 order by 1`, [first.gymId]);
-    const n = Object.fromEntries(batches.rows.map((r) => [r.batch, r.n]));
+    const n = await countBy("members", "batch", first.gymId);
     expect(n.morning).toBeGreaterThan(30);
     expect(n.evening).toBeGreaterThan(20);
     expect(n.any).toBeGreaterThan(0);
-    const outside = await q(
-      `select count(*)::int as n from attendance a join members m on m.id = a.member_id
-       where a.gym_id = $1 and (
-         (m.batch = 'morning' and (a.check_in_at at time zone 'Asia/Kolkata')::time not between '05:00' and '11:00')
-         or (m.batch = 'evening' and (a.check_in_at at time zone 'Asia/Kolkata')::time not between '16:00' and '22:00'))`,
-      [first.gymId],
-    );
-    expect(outside.rows[0].n).toBe(0);
-    const out = await q(`select avg((check_out_at is not null)::int)::float as share from attendance where gym_id = $1 and check_in_date < $2::date`, [first.gymId, first.today]);
-    expect(out.rows[0].share).toBeGreaterThan(0.75);
-    const equipment = await q(`select count(*)::int as n, sum(quantity)::int as pieces from gym_equipment where gym_id = $1`, [first.gymId]);
-    expect(equipment.rows[0].n).toBeGreaterThan(30);
-    expect(equipment.rows[0].pieces).toBeGreaterThan(200);
+    const batchOf = new Map((await (await col("members")).find({ gymId: first.gymId }).toArray()).map((m) => [m._id, m.batch]));
+    const visits = await (await col("attendance")).find({ gymId: first.gymId }).toArray();
+    const minutes = (d: Date) => {
+      const [h, m] = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(d).split(":").map(Number);
+      return h! * 60 + m!;
+    };
+    const outside = visits.filter((a) => {
+      const t = minutes(a.checkInAt);
+      const batch = batchOf.get(a.memberId);
+      return (batch === "morning" && (t < 5 * 60 || t > 11 * 60)) || (batch === "evening" && (t < 16 * 60 || t > 22 * 60));
+    });
+    expect(outside).toHaveLength(0);
+    expect(visits.every((v) => v.checkInHour === localHourOf(v.checkInAt, "Asia/Kolkata"))).toBe(true);
+    const past = visits.filter((v) => v.checkInDate < first.today);
+    expect(past.filter((v) => v.checkOutAt !== null).length / past.length).toBeGreaterThan(0.75);
+    const equipment = await (await col("gymEquipment")).find({ gymId: first.gymId }).toArray();
+    expect(equipment.length).toBeGreaterThan(30);
+    expect(equipment.reduce((sum, e) => sum + e.quantity, 0)).toBeGreaterThan(200);
     const desk = await login({ identifier: DESK_EMAIL, password: "demo1234" }, { ...meta, ip: "desk-login" });
     expect((await contextFor(desk.token)).role).toBe("receptionist");
   });
 
   it("numbers receipts per financial year, in payment order, without gaps", async () => {
-    const rows = await q(`select receipt_number from payments where gym_id = $1 order by paid_at, created_at`, [first.gymId]);
+    const rows = await (await col("payments")).find({ gymId: first.gymId }).sort({ paidAt: 1, createdAt: 1 }).toArray();
     const byYear = new Map<string, number[]>();
-    for (const r of rows.rows) {
-      const [, year, seq] = /^DEMO\/(\d{4}-\d{2})\/(\d{4})$/.exec(r.receipt_number)!;
+    for (const r of rows) {
+      const [, year, seq] = /^DEMO\/(\d{4}-\d{2})\/(\d{4})$/.exec(r.receiptNumber)!;
       byYear.set(year!, [...(byYear.get(year!) ?? []), Number(seq)]);
     }
     for (const seqs of byYear.values()) expect(seqs).toEqual(seqs.map((_, i) => i + 1));
@@ -112,23 +121,19 @@ describe("demo data seed", () => {
     expect(member.role).toBe("member");
     const plan = await inGym(member, (tx) => activePlanFor(tx, member, member.memberId!));
     expect(plan?.plan.status).toBe("active");
-    const activity = await q(
-      `select (select count(*) from workout_logs where member_id = $1)::int as logs, (select count(*) from progress_entries where member_id = $1)::int as weighins`,
-      [member.memberId],
-    );
-    expect(activity.rows[0].logs).toBeGreaterThanOrEqual(5);
-    expect(activity.rows[0].weighins).toBeGreaterThanOrEqual(2);
+    expect(await (await col("workoutLogs")).countDocuments({ memberId: member.memberId })).toBeGreaterThanOrEqual(5);
+    expect(await (await col("progressEntries")).countDocuments({ memberId: member.memberId })).toBeGreaterThanOrEqual(2);
   });
 
   it("replaces itself when run again and never touches other gyms", async () => {
     const again = await seedDemo(opts());
     expect(again.replaced).toBe(true);
     expect(again.gymId).not.toBe(first.gymId);
-    const demoGyms = await q(`select id from gyms where settings->>'demo' = 'true'`);
-    expect(demoGyms.rows.map((r) => r.id)).toEqual([again.gymId]);
-    const demoUsers = await q(`select count(*)::int as n from users where email like 'demo.%@example.com'`);
-    expect(demoUsers.rows[0].n).toBe(4);
-    const real = await q(`select count(*)::int as n from members where gym_id = $1`, [realGym.gym.id]);
-    expect(real.rows[0].n).toBe(1);
+    const demoGyms = await (await col("gyms")).find({ "settings.demo": true }).toArray();
+    expect(demoGyms.map((r) => r._id)).toEqual([again.gymId]);
+    expect(await (await col("users")).countDocuments({ email: /^demo\..*@example\.com$/ })).toBe(4);
+    expect(await (await col("members")).countDocuments({ gymId: realGym.gym.id })).toBe(1);
+    // Nothing from the first demo gym is left behind.
+    expect(await (await col("attendance")).countDocuments({ gymId: first.gymId })).toBe(0);
   }, 120_000);
 });

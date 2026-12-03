@@ -1,3 +1,4 @@
+import { costMicroUsd } from "@/server/ai/provider";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { PlanContent } from "@/shared/schemas/workout";
 import { checkPlan } from "@/shared/workout-rules";
@@ -21,7 +22,7 @@ import {
   updateFitnessProfile,
   updatePlan,
 } from "@/server/modules/workouts/service";
-import { adminPool, contextFor, meta, newGym, resetDb, uniquePhone } from "../support/db";
+import { testDb, contextFor, meta, newGym, resetDb, uniquePhone } from "../support/db";
 
 const memberBase = { email: null, gender: null, dateOfBirth: null, address: null, emergencyContactName: null, emergencyContactPhone: null, notes: null, joinedOn: null, assignedTrainerId: null };
 
@@ -49,8 +50,8 @@ async function setup(limitationTags: string[] = []) {
 
 /** Fake provider: drafts from the candidate list, optionally misbehaving. */
 class FakeAI implements WorkoutAI {
-  readonly provider = "anthropic";
-  readonly model = "claude-opus-5-5";
+  readonly provider = "gemini";
+  readonly model = "gemini-test-flash";
   calls: WorkoutAIInput[] = [];
   constructor(private behaviour: ("valid" | "unknown_id" | "throw")[]) {}
   async draftPlan(input: WorkoutAIInput) {
@@ -66,7 +67,7 @@ class FakeAI implements WorkoutAI {
     });
     const draft: AiPlan = { name: "Beginner hypertrophy", rationale: "Three full-body days.", warmup: "Walk 5 min", cooldown: "Stretch", notes: "", days: [day(0), day(1), day(2)] };
     if (mode === "unknown_id") draft.days[0]!.exercises[0]!.exerciseId = "Made_Up_Exercise";
-    return { draft, model: this.model, inputTokens: 5000, outputTokens: 1500 };
+    return { draft, model: this.model, inputTokens: 5000, outputTokens: 1500, costMicroUsd: costMicroUsd(this.model, { inputTokens: 5000, outputTokens: 1500, cachedTokens: 0 }) };
   }
 }
 
@@ -113,7 +114,7 @@ describe("workout generation", () => {
     expect(JSON.stringify(ai.calls[0])).not.toContain("Gokul");
     const usage = await inGym(ctx, (tx) => aiUsage(tx, ctx));
     expect(usage).toMatchObject({ calls: 1, inputTokens: 5000, outputTokens: 1500 });
-    expect(usage.costUsd).toBeCloseTo(0.05); // 5000*$4/M + 1500*$20/M
+    expect(usage.costUsd).toBeCloseTo(0.007, 6); // Flash estimate: 5000*$0.50/M + 1500*$3/M
   });
 
   it("retries once with the problems, then falls back to a template", async () => {
@@ -128,8 +129,8 @@ describe("workout generation", () => {
     const out = await generate(ctx, memberId);
     expect(out.source).toBe("template");
     expect(out.notice).toMatch(/didn't pass FITO's safety and library checks/);
-    const rows = await adminPool().query("select status, validation_errors from ai_generations where gym_id = $1 order by created_at", [ctx.gym.id]);
-    expect(rows.rows.map((r) => r.status)).toEqual(["succeeded", "invalid_output"]);
+    const rows = await (await testDb()).collection("aiGenerations").find({ gymId: ctx.gym.id }).sort({ createdAt: 1 }).toArray();
+    expect(rows.map((r) => r.status)).toEqual(["succeeded", "invalid_output"]);
   });
 
   it("falls back to templates when AI fails, is not configured, or is over quota", async () => {
@@ -173,8 +174,8 @@ describe("trainer approval and versions", () => {
     const { planId } = await generate(trainer, memberId, "template");
 
     // The database itself refuses an "active" plan without an approver.
-    const direct = await adminPool().query("update workout_plans set status = 'active' where id = $1", [planId]).catch((e) => e);
-    expect(String(direct)).toMatch(/workout_plans_active_requires_approval/);
+    const direct = await (await testDb()).collection<{ _id: string }>("workoutPlans").updateOne({ _id: planId }, { $set: { status: "active" } }).catch((e) => e);
+    expect((direct as { code?: number }).code).toBe(121); // workout_plans_active_requires_approval
 
     // Trainer adds a deep-knee exercise for a member with knee problems → warning.
     const detail = await inGym(trainer, (tx) => getPlanDetail(tx, trainer, planId));

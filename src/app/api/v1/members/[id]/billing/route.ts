@@ -1,7 +1,7 @@
 import { inGym } from "@/server/auth/context";
 import { route } from "@/server/http/route";
 import { listMemberMemberships, listMemberPayments } from "@/server/modules/memberships/service";
-import { sequential } from "@/server/db/tx";
+import { sequential } from "@/server/db/scope";
 
 /** A member's memberships (with paid/outstanding) and payments. Members can read their own. */
 export const GET = route({ auth: "gym" }, async ({ ctx, params }) =>

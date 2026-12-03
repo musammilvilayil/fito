@@ -1,6 +1,4 @@
 import "server-only";
-import type Anthropic from "@anthropic-ai/sdk";
-import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { batchHoursLabel, batchHoursOf } from "@/shared/batches";
 import { addDays, diffDays, formatDate, isISODate, type ISODate } from "@/shared/dates";
@@ -9,6 +7,8 @@ import { formatINR } from "@/shared/money";
 import { memberListQuery } from "@/shared/schemas/member";
 import { GOAL_LABELS, exerciseQuery, progressEntrySchema, type FitnessGoal } from "@/shared/schemas/workout";
 import { suggestDay } from "@/shared/workout-schedule";
+import { toJsonSchema } from "../../ai/schema";
+import type { AiToolDef } from "../../ai/provider";
 import { hasPermission, inGym, type GymContext } from "../../auth/context";
 import { badRequest } from "../../errors";
 import { CROWD_LABELS, gymCrowd } from "../attendance/crowd";
@@ -17,8 +17,7 @@ import { listEquipment } from "../equipment/service";
 import { searchExercises } from "../exercises/service";
 import { getGymProfile } from "../gyms/service";
 import { listMemberMemberships } from "../memberships/service";
-import { getMember, gymToday, listMembers, soonDays, visibilityFilter } from "../members/service";
-import { currentMembershipJoin, standingExpr } from "../members/standing";
+import { getMember, gymToday, listMembers, membersWithStanding, soonDays } from "../members/service";
 import { dailyCollections, duesForMember, listDues, paymentSummary } from "../payments/service";
 import { listStaff, listTrainers } from "../staff/service";
 import { activePlanFor, assertCanCoach, listPlans } from "../workouts/service";
@@ -460,22 +459,31 @@ const inactive = tool({
     inGym(ctx, async (tx) => {
       const today = gymToday(ctx);
       const since = addDays(today, -input.days);
-      const standing = standingExpr(today, soonDays(ctx));
-      const rows = (
-        await tx.execute(sql`
-          select m.id, m.full_name, m.member_code, cm.plan_name, cm.valid_until,
-            (select max(a.check_in_date) from attendance a where a.member_id = m.id) as last_visit
-          from members m ${currentMembershipJoin(today)}
-          where m.gym_id = ${ctx.gym.id} and ${visibilityFilter(ctx)} and ${standing} in ('active', 'expiring')
-            and not exists (select 1 from attendance a where a.member_id = m.id and a.check_in_date > ${since}::date)
-          order by last_visit asc nulls first
-          limit 50`)
-      ).rows as { id: string; full_name: string; member_code: string; plan_name: string | null; valid_until: string | null; last_visit: string | null }[];
+      const valid = (await membersWithStanding(tx, ctx, { status: "active" })).filter((r) => r.standing === "active" || r.standing === "expiring");
+      const ids = valid.map((r) => r.member._id);
+      const lastVisits = new Map(
+        (
+          await tx.attendance
+            .aggregate<{ _id: string; last: string }>([{ $match: { memberId: { $in: ids } } }, { $group: { _id: "$memberId", last: { $max: "$checkInDate" } } }])
+            .toArray()
+        ).map((r) => [r._id, r.last]),
+      );
+      const rows = valid
+        .map((r) => ({ ...r, lastVisit: lastVisits.get(r.member._id) ?? null }))
+        .filter((r) => !r.lastVisit || r.lastVisit <= since)
+        .sort((a, b) => (a.lastVisit ?? "").localeCompare(b.lastVisit ?? ""))
+        .slice(0, 50);
       return {
         data: {
           noVisitForDays: input.days,
           count: rows.length,
-          members: rows.map((r) => ({ id: r.id, name: r.full_name, code: r.member_code, plan: r.plan_name, lastVisit: r.last_visit ? formatDate(String(r.last_visit)) : "Never" })),
+          members: rows.map((r) => ({
+            id: r.member._id,
+            name: r.member.fullName,
+            code: r.member.memberCode,
+            plan: r.cm?.planName ?? null,
+            lastVisit: r.lastVisit ? formatDate(r.lastVisit) : "Never",
+          })),
         },
       };
     }),
@@ -595,18 +603,9 @@ export function toolsFor(ctx: GymContext): AnyTool[] {
   return TOOLS.filter((t) => t.personas.includes(persona) && t.allowed(ctx));
 }
 
-/** API definitions for the model (JSON Schema from the Zod input). */
-export function toolDefinitions(tools: AnyTool[]): Anthropic.Beta.BetaTool[] {
-  return tools.map((t) => {
-    const { $schema: _s, ...schema } = z.toJSONSchema(t.input, { io: "input" }) as Record<string, unknown>;
-    return {
-      name: t.name,
-      description: t.description,
-      input_schema: { ...schema, type: "object" } as Anthropic.Beta.BetaTool.InputSchema,
-      // Inputs stream as generated; every input is validated with Zod before running.
-      eager_input_streaming: true,
-    };
-  });
+/** Definitions for the model (JSON Schema from the Zod input; every input is validated with Zod before running). */
+export function toolDefinitions(tools: AnyTool[]): AiToolDef[] {
+  return tools.map((t) => ({ name: t.name, description: t.description, parameters: { ...toJsonSchema(t.input), type: "object" } }));
 }
 
 export function findTool(tools: AnyTool[], name: string): AnyTool | undefined {

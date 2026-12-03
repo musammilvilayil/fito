@@ -1,20 +1,21 @@
 import "server-only";
-import type Anthropic from "@anthropic-ai/sdk";
 import { createHash } from "node:crypto";
-import { and, asc, desc, eq, gte, isNull, sql } from "drizzle-orm";
 import { ROLE_LABELS } from "@/shared/permissions";
 import { progressEntrySchema } from "@/shared/schemas/workout";
+import { costMicroUsd, type AiMessage, type AiTextPart, type AiToolCallPart, type AiToolResultPart } from "../../ai/provider";
 import { hasPermission, inGym, type GymContext } from "../../auth/context";
 import { rateLimit } from "../../auth/session";
-import { aiGenerations, assistantActions, assistantMessages, assistantThreads } from "../../db/schema";
-import type { Tx } from "../../db/tx";
+import type { Tx } from "../../db/scope";
+import type { AssistantActionDoc, AssistantMessageDoc } from "../../db/types";
 import { env } from "../../env";
 import { AppError, conflict, notFound, serviceUnavailable, tooManyRequests } from "../../errors";
 import { errorFields, logger } from "../../logger";
 import { audit } from "../audit";
+import { gymMonthStart } from "../gym-time";
 import { gymToday } from "../members/service";
 import { addProgressEntry } from "../workouts/tracking";
-import { assistantCostMicroUsd, assistantModel, type AssistantModel } from "./model";
+import { aiLog } from "../workouts/service";
+import { assistantModel, type AssistantModel } from "./model";
 import { SUGGESTIONS, SYSTEM_PROMPTS } from "./prompts";
 import { findTool, personaFor, toolDefinitions, toolsFor, type Persona, type Proposal } from "./tools";
 
@@ -34,10 +35,18 @@ export type AssistantEvent =
   | { type: "done"; inputTokens: number; outputTokens: number }
   | { type: "error"; code: string; message: string };
 
-type Row = {
-  role: "user" | "assistant" | "system";
-  kind: "message" | "reply" | "tool_results" | "context";
-  content: unknown;
+/**
+ * One stored transcript row. Content is FITO's provider-neutral format:
+ * the person's text, reply parts (text and tool calls), tool results, or a
+ * context note from FITO.
+ */
+type Row =
+  | { role: "user"; kind: "message"; content: string }
+  | { role: "context"; kind: "context"; content: string }
+  | { role: "assistant"; kind: "reply"; content: (AiTextPart | AiToolCallPart)[] }
+  | { role: "user"; kind: "tool_results"; content: AiToolResultPart[] };
+
+type RowMeta = {
   text: string | null;
   toolNames: string[];
   model?: string;
@@ -46,6 +55,17 @@ type Row = {
   cacheReadTokens?: number;
   costMicroUsd?: number;
 };
+type StoredRow = Row & RowMeta;
+
+/** Stored rows → the provider-neutral transcript. */
+function toMessages(rows: Pick<AssistantMessageDoc, "role" | "kind" | "content">[]): AiMessage[] {
+  return rows.map((r): AiMessage => {
+    if (r.kind === "context") return { role: "context", text: String(r.content) };
+    if (r.kind === "message") return { role: "user", parts: [{ type: "text", text: String(r.content) }] };
+    if (r.kind === "tool_results") return { role: "user", parts: r.content as AiToolResultPart[] };
+    return { role: "assistant", parts: r.content as (AiTextPart | AiToolCallPart)[] };
+  });
+}
 
 /* ------------------------------------------------------------ settings */
 
@@ -65,7 +85,7 @@ export function assistantAvailability(ctx: GymContext) {
   let reason: string | null = null;
   if (!assistantModel()) {
     reason = hasPermission(ctx, "gym.manage")
-      ? "The AI assistant isn't connected yet. Add an Anthropic API key on the server (see Settings → AI)."
+      ? "The AI assistant isn't connected yet. Add a Gemini API key on the server (see Settings → AI)."
       : "The AI assistant isn't switched on for this gym yet.";
   } else if (persona === "member" && !settings.members) {
     reason = "Your gym hasn't turned on the assistant for members.";
@@ -93,27 +113,21 @@ function contextNote(ctx: GymContext, today: string) {
 
 /* ------------------------------------------------------------- threads */
 
-export async function listThreads(tx: Tx, ctx: GymContext) {
-  return tx
-    .select({ id: assistantThreads.id, title: assistantThreads.title, updatedAt: assistantThreads.updatedAt })
-    .from(assistantThreads)
-    .where(and(eq(assistantThreads.gymId, ctx.gym.id), eq(assistantThreads.userId, ctx.user.id)))
-    .orderBy(desc(assistantThreads.updatedAt))
-    .limit(30);
+// Assistant collections are private to the signed-in person in this gym (scoped by gym and user).
+export async function listThreads(tx: Tx, _ctx: GymContext) {
+  const rows = await tx.assistantThreads.find({}, { projection: { title: 1, updatedAt: 1 } }).sort({ updatedAt: -1 }).limit(30).toArray();
+  return rows.map((t) => ({ id: t._id, title: t.title, updatedAt: t.updatedAt }));
 }
 
-async function loadThread(tx: Tx, ctx: GymContext, threadId: string) {
-  const [thread] = await tx
-    .select()
-    .from(assistantThreads)
-    .where(and(eq(assistantThreads.id, threadId), eq(assistantThreads.gymId, ctx.gym.id), eq(assistantThreads.userId, ctx.user.id)));
+async function loadThread(tx: Tx, _ctx: GymContext, threadId: string) {
+  const thread = await tx.assistantThreads.byId(threadId);
   if (!thread) throw notFound("Conversation not found.");
-  return thread;
+  return { ...thread, id: thread._id };
 }
 
-function toActionView(a: typeof assistantActions.$inferSelect): ActionView {
+function toActionView(a: AssistantActionDoc): ActionView {
   const error = a.status === "failed" ? ((a.result as { error?: string } | null)?.error ?? "Couldn't save.") : undefined;
-  return { id: a.id, type: a.type, summary: a.summary, status: a.status, ...(error ? { error } : {}) };
+  return { id: a._id, type: a.type, summary: a.summary, status: a.status, ...(error ? { error } : {}) };
 }
 
 export type ThreadTurn = { role: "user" | "assistant"; text: string; tools: string[]; actions: ActionView[] };
@@ -121,9 +135,9 @@ export type ThreadTurn = { role: "user" | "assistant"; text: string; tools: stri
 /** The conversation as the person sees it: their messages and the replies, with any proposed changes. */
 export async function getThreadView(tx: Tx, ctx: GymContext, threadId: string) {
   const thread = await loadThread(tx, ctx, threadId);
-  const rows = await tx.select().from(assistantMessages).where(eq(assistantMessages.threadId, thread.id)).orderBy(asc(assistantMessages.seq));
-  const actions = await tx.select().from(assistantActions).where(eq(assistantActions.threadId, thread.id));
-  const byId = new Map(actions.map((a) => [a.id, toActionView(a)]));
+  const rows = await tx.assistantMessages.find({ threadId: thread.id }).sort({ seq: 1 }).toArray();
+  const actions = await tx.assistantActions.find({ threadId: thread.id }).toArray();
+  const byId = new Map(actions.map((a) => [a._id, toActionView(a)]));
   const turns: ThreadTurn[] = [];
   let reply: ThreadTurn | null = null;
   for (const r of rows) {
@@ -152,9 +166,9 @@ export async function getThreadView(tx: Tx, ctx: GymContext, threadId: string) {
 function actionIdsIn(content: unknown): string[] {
   if (!Array.isArray(content)) return [];
   const ids: string[] = [];
-  for (const block of content as { content?: unknown }[]) {
-    if (typeof block.content !== "string") continue;
-    const m = /"actionId":"([0-9a-f-]{36})"/.exec(block.content);
+  for (const part of content as Partial<AiToolResultPart>[]) {
+    if (typeof part.output !== "string") continue;
+    const m = /"actionId":"([0-9a-f-]{36})"/.exec(part.output);
     if (m) ids.push(m[1]!);
   }
   return ids;
@@ -162,33 +176,23 @@ function actionIdsIn(content: unknown): string[] {
 
 export async function deleteThread(tx: Tx, ctx: GymContext, threadId: string) {
   const thread = await loadThread(tx, ctx, threadId);
-  await tx.delete(assistantThreads).where(eq(assistantThreads.id, thread.id));
+  await tx.assistantMessages.deleteMany({ threadId: thread.id });
+  await tx.assistantActions.deleteMany({ threadId: thread.id });
+  await tx.assistantThreads.deleteOne({ _id: thread.id });
 }
 
 /* ---------------------------------------------------------------- turns */
 
-function textOf(content: Anthropic.Beta.BetaContentBlock[]): string {
-  return content
-    .filter((b): b is Anthropic.Beta.BetaTextBlock => b.type === "text")
-    .map((b) => b.text)
+function textOf(parts: (AiTextPart | AiToolCallPart)[]): string {
+  return parts
+    .filter((p): p is AiTextPart => p.type === "text")
+    .map((p) => p.text)
     .join("")
     .trim();
 }
 
 async function monthlyMessageCount(tx: Tx, ctx: GymContext) {
-  const monthStart = `${gymToday(ctx).slice(0, 8)}01`;
-  const [r] = await tx
-    .select({ n: sql<number>`count(*)::int` })
-    .from(assistantMessages)
-    .where(
-      and(
-        eq(assistantMessages.gymId, ctx.gym.id),
-        eq(assistantMessages.userId, ctx.user.id),
-        eq(assistantMessages.kind, "message"),
-        gte(sql`(${assistantMessages.createdAt} at time zone ${ctx.gym.timezone})::date`, sql`${monthStart}::date`),
-      ),
-    );
-  return r?.n ?? 0;
+  return tx.assistantMessages.countDocuments({ kind: "message", createdAt: { $gte: gymMonthStart(ctx) } });
 }
 
 /**
@@ -226,35 +230,36 @@ export async function runTurn(
     }
     let created = false;
     if (!thread) {
-      const [fresh] = await tx
-        .insert(assistantThreads)
-        .values({ gymId: ctx.gym.id, userId: ctx.user.id, persona: config.persona, configHash: config.hash, title: input.text.slice(0, 80) })
-        .returning();
-      thread = fresh!;
+      const now = new Date();
+      const fresh = await tx.assistantThreads.insertOne({
+        persona: config.persona,
+        configHash: config.hash,
+        title: input.text.slice(0, 80),
+        contextDate: null,
+        nextSeq: 1,
+        createdAt: now,
+        updatedAt: now,
+      } as never);
+      thread = { ...fresh, id: fresh._id };
       created = true;
     }
-    const rows = created
-      ? []
-      : await tx.select().from(assistantMessages).where(eq(assistantMessages.threadId, thread!.id)).orderBy(asc(assistantMessages.seq));
+    const rows = created ? [] : await tx.assistantMessages.find({ threadId: thread!.id }).sort({ seq: 1 }).toArray();
     const decided = created
       ? []
-      : await tx
-          .select()
-          .from(assistantActions)
-          .where(and(eq(assistantActions.threadId, thread!.id), sql`${assistantActions.status} <> 'pending'`, isNull(sql`${assistantActions.result}->>'reported'`)));
+      : await tx.assistantActions.find({ threadId: thread!.id, status: { $ne: "pending" }, "result.reported": { $ne: true } }).toArray();
     return { thread: thread!, created, notice, history: rows, decided };
   });
   const { thread } = prep;
   emit({ type: "thread", threadId: thread.id, title: thread.title, ...(prep.notice ? { notice: prep.notice } : {}) });
 
-  const history: Anthropic.Beta.BetaMessageParam[] = prep.history.map((r) => ({ role: r.role, content: r.content }) as Anthropic.Beta.BetaMessageParam);
-  const lastSeq = prep.history.at(-1)?.seq ?? 0;
-  const rows: Row[] = [{ role: "user", kind: "message", content: input.text, text: input.text, toolNames: [] }];
+  const history = toMessages(prep.history);
+  const expectedNextSeq = thread.nextSeq;
+  const rows: StoredRow[] = [{ role: "user", kind: "message", content: input.text, text: input.text, toolNames: [] }];
   const notes: string[] = [];
   if (prep.created || thread.contextDate !== today) notes.push(contextNote(ctx, today));
   for (const a of prep.decided) notes.push(`Update: the person ${a.status === "confirmed" ? "confirmed and saved" : a.status === "failed" ? "tried to confirm, but saving failed for" : "cancelled"} "${a.summary}".`);
   // A mid-conversation system message right after the person's message.
-  if (notes.length) rows.push({ role: "system", kind: "context", content: notes.join("\n"), text: null, toolNames: [] });
+  if (notes.length) rows.push({ role: "context", kind: "context", content: notes.join("\n"), text: null, toolNames: [] });
 
   const toolEvents: { tool: string; ok: boolean }[] = [];
   let inputTokens = 0;
@@ -267,7 +272,7 @@ export async function runTurn(
 
   try {
     for (let step = 0; step < MAX_STEPS; step++) {
-      const messages = [...history, ...rows.map((r) => ({ role: r.role, content: r.content }) as Anthropic.Beta.BetaMessageParam)];
+      const messages = [...history, ...toMessages(rows)];
       // Text from a later step (after tools ran) starts a new paragraph.
       let firstDelta = true;
       const onText = (delta: string) => {
@@ -277,25 +282,25 @@ export async function runTurn(
       };
       const msg = await model.turn({ system: config.system, tools: config.definitions, messages }, onText, signal);
       lastModel = msg.model;
-      inputTokens += msg.usage.input_tokens + (msg.usage.cache_read_input_tokens ?? 0) + (msg.usage.cache_creation_input_tokens ?? 0);
-      outputTokens += msg.usage.output_tokens;
+      inputTokens += msg.usage.inputTokens;
+      outputTokens += msg.usage.outputTokens;
       const usage = {
         model: msg.model,
-        inputTokens: msg.usage.input_tokens,
-        outputTokens: msg.usage.output_tokens,
-        cacheReadTokens: msg.usage.cache_read_input_tokens ?? 0,
-        costMicroUsd: assistantCostMicroUsd(msg.model, msg.usage),
+        inputTokens: msg.usage.inputTokens,
+        outputTokens: msg.usage.outputTokens,
+        cacheReadTokens: msg.usage.cachedTokens,
+        costMicroUsd: costMicroUsd(msg.model, msg.usage),
       };
-      const toolUses = msg.content.filter((b): b is Anthropic.Beta.BetaToolUseBlock => b.type === "tool_use");
+      const toolUses = msg.parts.filter((p): p is AiToolCallPart => p.type === "tool_call");
 
-      if (msg.stop_reason === "refusal") {
+      if (msg.stop === "refusal") {
         status = "blocked";
         rows.push({ role: "assistant", kind: "reply", content: [{ type: "text", text: REFUSAL_TEXT }], text: REFUSAL_TEXT, toolNames: [], ...usage });
         emit({ type: "replace", text: REFUSAL_TEXT });
         replies++;
         break;
       }
-      if (msg.stop_reason === "max_tokens" && toolUses.length > 0) {
+      if (msg.stop === "max_tokens" && toolUses.length > 0) {
         // Never run a tool on input that was cut off.
         rows.push({ role: "assistant", kind: "reply", content: [{ type: "text", text: UNFINISHED_TEXT }], text: UNFINISHED_TEXT, toolNames: [], ...usage });
         emit({ type: "replace", text: UNFINISHED_TEXT });
@@ -303,12 +308,11 @@ export async function runTurn(
         break;
       }
 
-      rows.push({ role: "assistant", kind: "reply", content: msg.content, text: textOf(msg.content) || null, toolNames: toolUses.map((t) => t.name), ...usage });
+      rows.push({ role: "assistant", kind: "reply", content: msg.parts, text: textOf(msg.parts) || null, toolNames: toolUses.map((t) => t.name), ...usage });
       replies++;
-      if (msg.stop_reason === "pause_turn") continue;
       if (toolUses.length === 0) break;
 
-      const results: Anthropic.Beta.BetaToolResultBlockParam[] = [];
+      const results: AiToolResultPart[] = [];
       for (const use of toolUses) {
         results.push(await runTool(ctx, config.tools, thread.id, use, emit, toolEvents));
       }
@@ -331,21 +335,22 @@ export async function runTurn(
   // 2. Store the turn, unless the model never replied (then nothing happened).
   await inGym(ctx, async (tx) => {
     if (replies === 0) {
-      if (prep.created) await tx.delete(assistantThreads).where(eq(assistantThreads.id, thread.id));
+      if (prep.created) await tx.assistantThreads.deleteOne({ _id: thread.id });
     } else {
-      const [locked] = await tx.select({ id: assistantThreads.id }).from(assistantThreads).where(eq(assistantThreads.id, thread.id)).for("update");
-      if (!locked) throw notFound("Conversation not found.");
-      const [{ maxSeq } = { maxSeq: 0 }] = await tx
-        .select({ maxSeq: sql<number>`coalesce(max(${assistantMessages.seq}), 0)::int` })
-        .from(assistantMessages)
-        .where(eq(assistantMessages.threadId, thread.id));
-      if (maxSeq !== lastSeq) throw conflict("This chat changed in another window. Reload it and try again.");
-      await tx.insert(assistantMessages).values(
+      // Claims the sequence numbers; fails if another window added to the chat meanwhile.
+      const claimed = await tx.assistantThreads.findOneAndUpdate(
+        { _id: thread.id, nextSeq: expectedNextSeq },
+        { $inc: { nextSeq: rows.length }, $set: { contextDate: today, updatedAt: new Date() } },
+      );
+      if (!claimed) {
+        if (!(await tx.assistantThreads.exists({ _id: thread.id }))) throw notFound("Conversation not found.");
+        throw conflict("This chat changed in another window. Reload it and try again.");
+      }
+      const now = new Date();
+      await tx.assistantMessages.insertMany(
         rows.map((r, i) => ({
-          gymId: ctx.gym.id,
-          userId: ctx.user.id,
           threadId: thread.id,
-          seq: lastSeq + i + 1,
+          seq: expectedNextSeq + i,
           role: r.role,
           kind: r.kind,
           content: r.content,
@@ -356,24 +361,18 @@ export async function runTurn(
           outputTokens: r.outputTokens ?? 0,
           cacheReadTokens: r.cacheReadTokens ?? 0,
           costMicroUsd: r.costMicroUsd ?? 0,
-        })),
+          createdAt: now,
+        })) as never[],
       );
-      await tx.update(assistantThreads).set({ contextDate: today, updatedAt: new Date() }).where(eq(assistantThreads.id, thread.id));
-      for (const a of prep.decided) {
-        await tx
-          .update(assistantActions)
-          .set({ result: sql`coalesce(${assistantActions.result}, '{}'::jsonb) || '{"reported": true}'::jsonb` })
-          .where(eq(assistantActions.id, a.id));
+      if (prep.decided.length) {
+        await tx.assistantActions.updateMany({ _id: { $in: prep.decided.map((a) => a._id) } }, { $set: { "result.reported": true } });
       }
       for (const t of toolEvents) await audit(tx, ctx, "assistant.tool", "assistant_thread", thread.id, t);
     }
     // Gym-level usage record (no message content), visible to owners.
-    if (model.provider === "anthropic") {
-      await tx.insert(aiGenerations).values({
-        gymId: ctx.gym.id,
+    await tx.aiGenerations.insertOne(
+      aiLog(ctx, {
         feature: "assistant",
-        memberId: ctx.memberId,
-        requestedByStaffId: ctx.staffId,
         provider: model.provider,
         model: lastModel,
         status,
@@ -381,10 +380,10 @@ export async function runTurn(
         errorMessage: failure?.message ?? null,
         inputTokens,
         outputTokens,
-        costMicroUsd: rows.reduce((s, r) => s + (r.costMicroUsd ?? 0), 0),
+        costMicroUsd: rows.reduce((sum, r) => sum + (r.costMicroUsd ?? 0), 0),
         latencyMs: Date.now() - started,
-      });
-    }
+      }),
+    );
   });
 
   if (failure) emit({ type: "error", code: failure.code, message: failure.message });
@@ -395,15 +394,16 @@ async function runTool(
   ctx: GymContext,
   tools: ReturnType<typeof toolsFor>,
   threadId: string,
-  use: Anthropic.Beta.BetaToolUseBlock,
+  use: AiToolCallPart,
   emit: (e: AssistantEvent) => void,
   log: { tool: string; ok: boolean }[],
-): Promise<Anthropic.Beta.BetaToolResultBlockParam> {
+): Promise<AiToolResultPart> {
   const t = findTool(tools, use.name);
-  const fail = (message: string): Anthropic.Beta.BetaToolResultBlockParam => {
+  const result = (output: string, isError = false): AiToolResultPart => ({ type: "tool_result", callId: use.id, name: use.name, output, ...(isError ? { isError } : {}) });
+  const fail = (message: string): AiToolResultPart => {
     log.push({ tool: use.name, ok: false });
     emit({ type: "tool", id: use.id, name: use.name, label: t?.label ?? use.name, status: "error" });
-    return { type: "tool_result", tool_use_id: use.id, is_error: true, content: message };
+    return result(message, true);
   };
   // Only tools offered to this person can run, whatever the model asks for.
   if (!t) return fail(`Unknown tool: ${use.name}. Use only the tools provided.`);
@@ -418,14 +418,12 @@ async function runTool(
     if ("proposal" in outcome) {
       const action = await createAction(ctx, threadId, outcome.proposal);
       emit({ type: "action", action });
-      return {
-        type: "tool_result",
-        tool_use_id: use.id,
-        content: JSON.stringify({ status: "awaiting_confirmation", actionId: action.id, summary: action.summary, note: "Nothing is saved yet. Ask the person to tap Confirm on the card." }),
-      };
+      return result(
+        JSON.stringify({ status: "awaiting_confirmation", actionId: action.id, summary: action.summary, note: "Nothing is saved yet. Ask the person to tap Confirm on the card." }),
+      );
     }
     const json = JSON.stringify(outcome.data);
-    return { type: "tool_result", tool_use_id: use.id, content: json.length > MAX_TOOL_RESULT_CHARS ? `${json.slice(0, MAX_TOOL_RESULT_CHARS)}… (truncated)` : json };
+    return result(json.length > MAX_TOOL_RESULT_CHARS ? `${json.slice(0, MAX_TOOL_RESULT_CHARS)}… (truncated)` : json);
   } catch (err) {
     if (err instanceof AppError) return fail(err.message);
     logger.error("assistant tool failed", { tool: t.name, ...errorFields(err) });
@@ -434,10 +432,10 @@ async function runTool(
 }
 
 async function createAction(ctx: GymContext, threadId: string, p: Proposal): Promise<ActionView> {
-  const [a] = await inGym(ctx, (tx) =>
-    tx.insert(assistantActions).values({ gymId: ctx.gym.id, userId: ctx.user.id, threadId, type: p.type, payload: p.payload, summary: p.summary }).returning(),
+  const a = await inGym(ctx, (tx) =>
+    tx.assistantActions.insertOne({ threadId, type: p.type, payload: p.payload, summary: p.summary, status: "pending", result: null, createdAt: new Date(), decidedAt: null } as never),
   );
-  return toActionView(a!);
+  return toActionView(a);
 }
 
 /* -------------------------------------------------------------- actions */
@@ -449,10 +447,7 @@ async function createAction(ctx: GymContext, threadId: string, p: Proposal): Pro
  */
 export async function decideAction(ctx: GymContext, actionId: string, decision: "confirm" | "cancel"): Promise<ActionView> {
   const action = await inGym(ctx, async (tx) => {
-    const [a] = await tx
-      .select()
-      .from(assistantActions)
-      .where(and(eq(assistantActions.id, actionId), eq(assistantActions.gymId, ctx.gym.id), eq(assistantActions.userId, ctx.user.id)));
+    const a = await tx.assistantActions.byId(actionId);
     if (!a) throw notFound("That suggestion no longer exists.");
     if (a.status !== "pending") throw conflict("This was already handled.");
     return a;
@@ -477,13 +472,9 @@ export async function decideAction(ctx: GymContext, actionId: string, decision: 
     }
   }
 
-  const [updated] = await inGym(ctx, async (tx) => {
-    await audit(tx, ctx, `assistant.action_${status}`, "assistant_action", action.id, { type: action.type, summary: action.summary });
-    return tx
-      .update(assistantActions)
-      .set({ status, result, decidedAt: new Date() })
-      .where(and(eq(assistantActions.id, action.id), eq(assistantActions.status, "pending")))
-      .returning();
+  const updated = await inGym(ctx, async (tx) => {
+    await audit(tx, ctx, `assistant.action_${status}`, "assistant_action", action._id, { type: action.type, summary: action.summary });
+    return tx.assistantActions.findOneAndUpdate({ _id: action._id, status: "pending" }, { $set: { status, result, decidedAt: new Date() } });
   });
   if (!updated) throw conflict("This was already handled.");
   return toActionView(updated);
@@ -493,23 +484,21 @@ export async function decideAction(ctx: GymContext, actionId: string, decision: 
 
 /** Gym-wide AI usage this month (owners): workout drafts and assistant turns. */
 export async function assistantUsage(tx: Tx, ctx: GymContext) {
-  const monthStart = `${gymToday(ctx).slice(0, 8)}01`;
-  const [r] = await tx
-    .select({
-      turns: sql<number>`count(*)::int`,
-      people: sql<number>`count(distinct coalesce(${aiGenerations.memberId}::text, ${aiGenerations.requestedByStaffId}::text))::int`,
-      costMicroUsd: sql<number>`coalesce(sum(${aiGenerations.costMicroUsd}), 0)::bigint`,
-      failed: sql<number>`count(*) filter (where ${aiGenerations.status} = 'failed')::int`,
-    })
-    .from(aiGenerations)
-    .where(
-      and(
-        eq(aiGenerations.gymId, ctx.gym.id),
-        eq(aiGenerations.feature, "assistant"),
-        sql`(${aiGenerations.createdAt} at time zone ${ctx.gym.timezone})::date >= ${monthStart}::date`,
-      ),
-    );
-  return { turns: r?.turns ?? 0, people: r?.people ?? 0, failed: r?.failed ?? 0, costUsd: Number(r?.costMicroUsd ?? 0) / 1_000_000 };
+  const [r] = await tx.aiGenerations
+    .aggregate<{ turns: number; people: string[]; costMicroUsd: number; failed: number }>([
+      { $match: { feature: "assistant", provider: { $ne: "fake" }, createdAt: { $gte: gymMonthStart(ctx) } } },
+      {
+        $group: {
+          _id: null,
+          turns: { $sum: 1 },
+          people: { $addToSet: "$requestedByUserId" },
+          costMicroUsd: { $sum: "$costMicroUsd" },
+          failed: { $sum: { $cond: [{ $eq: ["$status", "failed"] }, 1, 0] } },
+        },
+      },
+    ])
+    .toArray();
+  return { turns: r?.turns ?? 0, people: r?.people.length ?? 0, failed: r?.failed ?? 0, costUsd: (r?.costMicroUsd ?? 0) / 1_000_000 };
 }
 
 export type { Persona };

@@ -1,9 +1,7 @@
 import "server-only";
-import Anthropic from "@anthropic-ai/sdk";
-import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
 import type { ExerciseMeta } from "@/shared/workout-rules";
-import { env } from "../../env";
+import { aiProvider, AiRefusedError, costMicroUsd, type AiProvider } from "../../ai/provider";
 
 /**
  * AI workout drafting. Business code depends on the WorkoutAI interface, so
@@ -31,6 +29,7 @@ export type WorkoutAIResult = {
   model: string;
   inputTokens: number;
   outputTokens: number;
+  costMicroUsd: number;
 };
 
 export interface WorkoutAI {
@@ -41,7 +40,7 @@ export interface WorkoutAI {
 
 /**
  * Shape the model must return. Kept simple (types only) because structured
- * outputs support a subset of JSON Schema; ranges and formats are enforced
+ * output supports a subset of JSON Schema; ranges and formats are enforced
  * afterwards by planContentSchema and checkPlan().
  */
 export const aiPlanSchema = z.object({
@@ -69,8 +68,7 @@ export const aiPlanSchema = z.object({
 });
 export type AiPlan = z.infer<typeof aiPlanSchema>;
 
-export class AiUnavailableError extends Error {}
-export class AiRefusedError extends Error {}
+export { AiRefusedError };
 
 const SYSTEM = `You draft weekly gym workout plans for certified trainers at gyms in India. A trainer reviews, edits and approves every plan before the member sees it.
 
@@ -112,34 +110,24 @@ export function buildUserPrompt(input: WorkoutAIInput): string {
   return lines.filter(Boolean).join("\n");
 }
 
-class ClaudeWorkoutAI implements WorkoutAI {
-  readonly provider = "anthropic";
-  private client: Anthropic;
-  constructor(
-    apiKey: string,
-    readonly model: string,
-  ) {
-    this.client = new Anthropic({ apiKey, timeout: 90_000, maxRetries: 1 });
+/** Workout drafts on top of the configured AI provider (Gemini in production). */
+class ProviderWorkoutAI implements WorkoutAI {
+  constructor(private ai: AiProvider) {}
+  get provider() {
+    return this.ai.name;
+  }
+  get model() {
+    return this.ai.model;
   }
 
   async draftPlan(input: WorkoutAIInput): Promise<WorkoutAIResult> {
-    const response = await this.client.beta.messages.parse({
-      model: this.model,
-      max_tokens: 16000,
-      system: SYSTEM,
-      messages: [{ role: "user", content: buildUserPrompt(input) }],
-      output_config: { format: betaZodOutputFormat(aiPlanSchema), effort: "medium" },
-      // If the model declines, the API retries on a fallback model in the same call.
-      betas: ["server-side-fallback-2026-07-01"],
-      fallbacks: "default",
-    });
-    if (response.stop_reason === "refusal") throw new AiRefusedError("The AI declined to draft this plan.");
-    if (!response.parsed_output) throw new Error(`AI returned no structured plan (stop reason: ${response.stop_reason}).`);
+    const r = await this.ai.generateJson({ task: "workout_plan", system: SYSTEM, prompt: buildUserPrompt(input), schema: aiPlanSchema, maxOutputTokens: 16_000 });
     return {
-      draft: response.parsed_output,
-      model: response.model,
-      inputTokens: response.usage.input_tokens + (response.usage.cache_read_input_tokens ?? 0) + (response.usage.cache_creation_input_tokens ?? 0),
-      outputTokens: response.usage.output_tokens,
+      draft: r.data,
+      model: r.model,
+      inputTokens: r.usage.inputTokens,
+      outputTokens: r.usage.outputTokens,
+      costMicroUsd: costMicroUsd(r.model, r.usage),
     };
   }
 }
@@ -150,23 +138,9 @@ export function setWorkoutAIForTests(ai: WorkoutAI | null | undefined) {
   override = ai;
 }
 
-/** The configured provider, or null when no API key is set. */
+/** The configured provider, or null when AI isn't set up. */
 export function workoutAI(): WorkoutAI | null {
   if (override !== undefined) return override;
-  const key = env().ANTHROPIC_API_KEY;
-  return key ? new ClaudeWorkoutAI(key, env().AI_MODEL) : null;
-}
-
-/** USD per million tokens (input, output). Used for cost tracking only. */
-const PRICES: Record<string, [number, number]> = {
-  "claude-opus-5-5": [4, 20],
-  "claude-sonnet-5-5": [2, 10],
-  "claude-haiku-5-5": [0.1, 0.5],
-  "claude-fable-5-2": [8, 40],
-};
-
-/** Estimated cost in micro-USD (1e-6 USD). Unknown models are priced like Opus. */
-export function costMicroUsd(model: string, inputTokens: number, outputTokens: number): number {
-  const [pin, pout] = PRICES[model] ?? PRICES["claude-opus-5-5"]!;
-  return Math.round(inputTokens * pin + outputTokens * pout);
+  const ai = aiProvider();
+  return ai ? new ProviderWorkoutAI(ai) : null;
 }

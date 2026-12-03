@@ -1,19 +1,27 @@
 /**
- * Applies SQL migrations in db/migrations using the table-owner connection
- * (DATABASE_ADMIN_URL). The running app never uses this connection.
+ * Prepares a MongoDB database for FITO: creates every collection's indexes
+ * and unique constraints (MongoDB creates collections on first write).
+ * Idempotent: safe to run on every deploy.
  *
- *   DATABASE_ADMIN_URL=postgres://... npm run db:migrate
+ *   MONGODB_URI=mongodb+srv://... npm run db:migrate
  */
-import { applyMigrations } from "./lib/db-tasks";
+import { existsSync } from "node:fs";
+import { assertReplicaSet, ensureIndexes, openDb } from "./lib/db-tasks";
+
+if (existsSync(".env.local")) process.loadEnvFile(".env.local");
 
 async function main() {
-  const url = process.env.DATABASE_ADMIN_URL;
-  if (!url) throw new Error("DATABASE_ADMIN_URL is not set");
-  await applyMigrations(url);
-  console.log("Migrations applied.");
+  const { client, db } = await openDb();
+  try {
+    await assertReplicaSet(db);
+    await ensureIndexes(db);
+    console.log(`Indexes ready on database "${db.databaseName}".`);
+  } finally {
+    await client.close();
+  }
 }
 
 main().catch((err) => {
-  console.error(err);
+  console.error(err instanceof Error ? err.message : err);
   process.exit(1);
 });

@@ -1,20 +1,14 @@
 import { expect, type Page } from "@playwright/test";
 import { writeFileSync } from "node:fs";
-import { Client } from "pg";
 import QRCode from "qrcode";
+import { withE2eDb } from "./db";
 
 /**
  * The suite registers more gyms than FITO's real limit (10 per IP per hour).
  * Clear that counter before each test registration; production is unchanged.
  */
 async function resetRegistrationLimit() {
-  const client = new Client({ connectionString: process.env.E2E_DATABASE_ADMIN_URL ?? "postgres://postgres@localhost:5432/fito" });
-  await client.connect();
-  try {
-    await client.query("delete from rate_limits where key like 'register:%' or key like 'login:%'");
-  } finally {
-    await client.end();
-  }
+  await withE2eDb((db) => db.collection("rateLimits").deleteMany({ _id: { $regex: /^(register|login):/ } } as never));
 }
 
 let counter = 0;

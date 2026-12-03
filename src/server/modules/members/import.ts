@@ -1,15 +1,15 @@
 import "server-only";
-import { eq, sql } from "drizzle-orm";
 import { addDays, addMonths, maxDate } from "@/shared/dates";
 import { periodEnd } from "@/shared/membership";
 import { rupeesToPaise } from "@/shared/money";
 import { importRowSchema } from "@/shared/schemas/member";
 import { randomToken } from "../../auth/crypto";
 import { requirePermission, type GymContext } from "../../auth/context";
-import { membershipPlans, members, memberships, payments } from "../../db/schema";
-import type { Tx } from "../../db/tx";
+import type { Tx } from "../../db/scope";
+import type { MemberDoc } from "../../db/types";
 import { audit } from "../audit";
-import { gymToday, newMemberCode } from "./service";
+import { localDateOf } from "../payments/service";
+import { gymToday, memberDefaults, newMemberCode } from "./service";
 
 export type ImportRowResult = {
   row: number;
@@ -48,14 +48,14 @@ export async function importMembers(
   requirePermission(ctx, "members.manage");
   const today = gymToday(ctx);
 
-  const plans = await tx
-    .select({ id: membershipPlans.id, name: membershipPlans.name, unit: membershipPlans.durationUnit, value: membershipPlans.durationValue })
-    .from(membershipPlans)
-    .where(eq(membershipPlans.gymId, ctx.gym.id));
+  const plans = (
+    await tx.membershipPlans.find({}, { projection: { name: 1, durationUnit: 1, durationValue: 1 } }).toArray()
+  ).map((p) => ({ id: p._id, name: p.name, unit: p.durationUnit, value: p.durationValue }));
   const planByName = new Map(plans.map((p) => [p.name.trim().toLowerCase(), p]));
 
-  const existing = await tx.execute(sql`select phone from members where gym_id = ${ctx.gym.id} and phone is not null`);
-  const existingPhones = new Set((existing.rows as { phone: string }[]).map((r) => r.phone));
+  const existingPhones = new Set(
+    (await tx.members.find({ phone: { $type: "string" } }, { projection: { phone: 1 } }).toArray()).map((r) => r.phone as string),
+  );
   const seenInFile = new Map<string, number>();
 
   const results: ImportRowResult[] = rows.map((raw, index) => {
@@ -125,53 +125,70 @@ export async function importMembers(
       const r = importRowSchema.parse(
         Object.fromEntries(Object.entries(rows[i]!).map(([k, v]) => [k, v === null || v === undefined ? null : String(v).trim()])),
       );
-      const [member] = await tx
-        .insert(members)
-        .values({
-          gymId: ctx.gym.id,
-          memberCode: await newMemberCode(tx, ctx.gym.id),
-          fullName: r.fullName,
-          phone: r.phone,
-          email: r.email,
-          gender: r.gender,
-          dateOfBirth: r.dateOfBirth,
-          joinedOn: r.joinedOn ?? result.membership?.startDate ?? today,
-          notes: r.notes,
-          qrToken: randomToken(18),
-        })
-        .returning({ id: members.id });
+      const now = new Date();
+      const member = await tx.members.insertOne({
+        ...memberDefaults(now),
+        memberCode: await newMemberCode(tx, ctx.gym.id),
+        fullName: r.fullName,
+        phone: r.phone ?? null,
+        email: r.email ?? null,
+        gender: (r.gender ?? null) as MemberDoc["gender"],
+        dateOfBirth: r.dateOfBirth ?? null,
+        joinedOn: r.joinedOn ?? result.membership?.startDate ?? today,
+        notes: r.notes ?? null,
+        qrToken: randomToken(18),
+      });
       created++;
       const m = result.membership;
       if (m) {
         const plan = planByName.get(m.planName.toLowerCase());
-        const [ms] = await tx
-          .insert(memberships)
-          .values({
-            gymId: ctx.gym.id,
-            memberId: member!.id,
-            planId: plan?.id ?? null,
-            planName: m.planName,
-            durationUnit: plan?.unit ?? "days",
-            durationValue: plan?.value ?? Math.max(1, Math.round((Date.parse(m.endDate) - Date.parse(m.startDate)) / 86_400_000) + 1),
-            kind: "new",
-            startDate: m.startDate,
-            endDate: m.endDate,
-            pricePaise: m.amountPaise,
-            totalPaise: m.amountPaise,
-            createdByUserId: ctx.user.id,
-          })
-          .returning({ id: memberships.id });
+        const ms = await tx.memberships.insertOne({
+          memberId: member._id,
+          planId: plan?.id ?? null,
+          planName: m.planName,
+          durationUnit: plan?.unit ?? "days",
+          durationValue: plan?.value ?? Math.max(1, Math.round((Date.parse(m.endDate) - Date.parse(m.startDate)) / 86_400_000) + 1),
+          kind: "new",
+          startDate: m.startDate,
+          endDate: m.endDate,
+          pricePaise: m.amountPaise,
+          admissionFeePaise: 0,
+          discountPaise: 0,
+          totalPaise: m.amountPaise,
+          discountNote: null,
+          state: "active",
+          frozenSince: null,
+          totalFrozenDays: 0,
+          renewedFromId: null,
+          cancelledAt: null,
+          cancelReason: null,
+          createdByUserId: ctx.user.id,
+          createdAt: now,
+          updatedAt: now,
+        });
         membershipsCreated++;
         if (m.amountPaise > 0) {
-          await tx.insert(payments).values({
-            gymId: ctx.gym.id,
-            memberId: member!.id,
-            membershipId: ms!.id,
+          const paidAt = new Date(`${maxDate(m.startDate, "2000-01-01")}T06:00:00Z`);
+          await tx.payments.insertOne({
+            memberId: member._id,
+            membershipId: ms._id,
+            refundOfId: null,
+            kind: "payment",
             amountPaise: m.amountPaise,
             method: "other",
-            paidAt: new Date(`${maxDate(m.startDate, "2000-01-01")}T06:00:00Z`),
+            status: "completed",
+            paidAt,
+            paidOn: localDateOf(paidAt, ctx.gym.timezone),
+            reference: null,
             notes: "Imported from previous records",
+            receiptNumber: null,
+            gateway: null,
+            gatewayPaymentId: null,
+            voidReason: null,
+            voidedAt: null,
+            voidedByUserId: null,
             recordedByUserId: ctx.user.id,
+            createdAt: now,
           });
         }
       }
