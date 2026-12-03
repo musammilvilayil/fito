@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRightLeft, Bell, Check, Dumbbell, Home, KeyRound, Users2, LineChart, LogOut, Sparkles, UserRound, type LucideIcon } from "lucide-react";
+import { ArrowRightLeft, Bell, Check, Dumbbell, HeartHandshake, Home, KeyRound, Users2, LineChart, LogOut, Sparkles, UserRound, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import type { ReactNode } from "react";
@@ -15,6 +15,7 @@ import { DemoBadge } from "./staff-shell";
 const TABS: { href: string; label: string; icon: LucideIcon; exact?: boolean }[] = [
   { href: "/me", label: "Home", icon: Home, exact: true },
   { href: "/me/workouts", label: "Workout", icon: Dumbbell },
+  { href: "/me/partners", label: "Partners", icon: HeartHandshake },
   { href: "/me/progress", label: "Progress", icon: LineChart },
   { href: "/me/assistant", label: "Ask", icon: Sparkles },
   { href: "/me/profile", label: "Profile", icon: UserRound },
@@ -136,7 +137,7 @@ export function MemberShell({
         aria-label="Member tabs"
         className="glass-strong fixed inset-x-3 bottom-[calc(10px+env(safe-area-inset-bottom))] z-30 rounded-[26px] border md:hidden"
       >
-        <ul className="mx-auto grid max-w-md grid-cols-5 p-1.5">
+        <ul className="mx-auto grid max-w-md grid-cols-6 p-1.5">
           {TABS.map((t) => {
             const active = isActive(t);
             return (

@@ -1,4 +1,4 @@
-import { FileSpreadsheet, UserPlus, Users } from "lucide-react";
+import { FileSpreadsheet, ShieldAlert, UserPlus, Users } from "lucide-react";
 import { BATCHES, BATCH_LABELS } from "@/shared/batches";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -64,6 +64,13 @@ export default async function MembersPage({ searchParams }: PageProps<"/members"
         actions={
           (canManage || hasPermission(ctx, "members.add")) && (
             <>
+              {canManage && (
+                <Button asChild variant="ghost">
+                  <Link href="/members/partner-reports">
+                    <ShieldAlert /> Partner reports
+                  </Link>
+                </Button>
+              )}
               {canManage && (
                 <Button asChild variant="secondary">
                   <Link href="/members/import">
