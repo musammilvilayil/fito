@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRightLeft, Bell, Check, Dumbbell, Home, KeyRound, LineChart, LogOut, Sparkles, UserRound, type LucideIcon } from "lucide-react";
+import { ArrowRightLeft, Bell, Check, Dumbbell, Home, KeyRound, Users2, LineChart, LogOut, Sparkles, UserRound, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import type { ReactNode } from "react";
@@ -54,8 +54,9 @@ export function MemberShell({
   }
 
   async function signOut() {
-    await api("/auth/logout", { method: "POST" }).catch(() => undefined);
-    router.replace("/login");
+    const r = await api<{ remaining: number }>("/auth/logout", { method: "POST" }).catch(() => ({ remaining: 0 }));
+    // Other people still signed in on this device pick their account (and PIN) themselves.
+    router.replace(r.remaining > 0 ? "/accounts" : "/login");
     router.refresh();
   }
 
@@ -101,7 +102,10 @@ export function MemberShell({
             </MenuItem>
             <MenuSeparator />
             <MenuItem onSelect={() => router.push("/account")}>
-              <KeyRound /> Account &amp; password
+              <KeyRound /> Account &amp; security
+            </MenuItem>
+            <MenuItem onSelect={() => router.push("/accounts")}>
+              <Users2 /> Switch account
             </MenuItem>
             <MenuSeparator />
             <MenuItem onSelect={() => void signOut()} danger>

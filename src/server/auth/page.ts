@@ -2,6 +2,7 @@ import "server-only";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
+import { listDeviceAccounts, parseSaved } from "./device-accounts";
 import { resolveGymContext, type GymContext } from "./context";
 import { resolveSession, SESSION_COOKIE } from "./session";
 
@@ -15,6 +16,13 @@ const getResolution = cache(async () => {
   const session = await getSession();
   if (!session) return null;
   return resolveGymContext(session);
+});
+
+/** Accounts signed in on this browser (for the account picker). */
+export const getDeviceAccounts = cache(async () => {
+  const jar = await cookies();
+  const { accounts } = await listDeviceAccounts({ active: jar.get(SESSION_COOKIE)?.value ?? null, saved: parseSaved(jar.get("fito_accounts")?.value) });
+  return accounts;
 });
 
 /** Any signed-in user with a selected gym; redirects otherwise. */

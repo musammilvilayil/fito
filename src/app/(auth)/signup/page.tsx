@@ -7,8 +7,9 @@ import { SignupForm } from "./signup-form";
 
 export const metadata: Metadata = { title: "Create your account" };
 
-export default async function SignupPage() {
-  if (await getSession()) redirect(await homePathFor());
+export default async function SignupPage({ searchParams }: PageProps<"/signup">) {
+  const add = (await searchParams).add === "1";
+  if ((await getSession()) && !add) redirect(await homePathFor());
   return (
     <AuthCard
       title="Join your gym on FITO"
@@ -22,7 +23,7 @@ export default async function SignupPage() {
         </>
       }
     >
-      <SignupForm />
+      <SignupForm add={add} />
     </AuthCard>
   );
 }

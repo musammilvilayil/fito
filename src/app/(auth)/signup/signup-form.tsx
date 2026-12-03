@@ -7,7 +7,7 @@ import { api } from "@/lib/api";
 import { fieldError, useApiForm } from "@/lib/use-api-form";
 import { memberSignupSchema } from "@/shared/schemas/auth";
 
-export function SignupForm() {
+export function SignupForm({ add = false }: { add?: boolean }) {
   const router = useRouter();
   const { form, formError, run, errors, submitting } = useApiForm(memberSignupSchema, { fullName: "", phone: "", email: "", password: "" });
   const reg = form.register;
@@ -19,7 +19,7 @@ export function SignupForm() {
       onSubmit={(e) => {
         e.preventDefault();
         void run(async (values) => {
-          await api("/auth/signup", { body: values });
+          await api(add ? "/auth/signup?add=1" : "/auth/signup", { body: values });
           router.replace("/join");
           router.refresh();
         });

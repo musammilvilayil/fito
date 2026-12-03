@@ -50,6 +50,20 @@ export const resetPasswordSchema = z.object({
 
 export const switchGymSchema = z.object({ gymId: z.uuid() });
 
+/** Shared devices: switching between accounts saved on this device. */
+export const deviceAccountSchema = z.object({
+  sessionId: z.string().min(1),
+  pin: z
+    .string()
+    .regex(/^\d{4,6}$/, "Enter the 4–6 digit PIN")
+    .optional(),
+});
+export const switchPinSchema = z.object({
+  pin: z.string().regex(/^\d{4,6}$/, "Use 4 to 6 digits").nullable(),
+  currentPassword: z.string().min(1, "Enter your password"),
+});
+export const revokeSessionsSchema = z.union([z.object({ sessionId: z.string().min(1) }), z.object({ others: z.literal(true) })]);
+
 export const changePasswordSchema = z.object({
   currentPassword: z.string().min(1, "Enter your current password"),
   newPassword: passwordField,

@@ -7,7 +7,7 @@ import { api } from "@/lib/api";
 import { fieldError, useApiForm } from "@/lib/use-api-form";
 import { loginSchema } from "@/shared/schemas/auth";
 
-export function LoginForm({ next = null }: { next?: string | null }) {
+export function LoginForm({ next = null, add = false }: { next?: string | null; add?: boolean }) {
   const router = useRouter();
   const { form, formError, run, errors, submitting } = useApiForm(loginSchema, { identifier: "", password: "" });
 
@@ -18,7 +18,7 @@ export function LoginForm({ next = null }: { next?: string | null }) {
       onSubmit={(e) => {
         e.preventDefault();
         void run(async (values) => {
-          await api("/auth/login", { body: values });
+          await api(add ? "/auth/login?add=1" : "/auth/login", { body: values });
           router.replace(next ?? "/go");
           router.refresh();
         });

@@ -16,8 +16,9 @@ export function SignOutButton() {
       loading={busy}
       onClick={async () => {
         setBusy(true);
-        await api("/auth/logout", { method: "POST" }).catch(() => undefined);
-        router.replace("/login");
+        const r = await api<{ remaining: number }>("/auth/logout", { method: "POST" }).catch(() => ({ remaining: 0 }));
+        // Other people still signed in on this device pick their account (and PIN) themselves.
+        router.replace(r.remaining > 0 ? "/accounts" : "/login");
         router.refresh();
       }}
     >

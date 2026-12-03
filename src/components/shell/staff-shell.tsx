@@ -14,6 +14,7 @@ import {
   ListChecks,
   LogOut,
   Menu as MenuIcon,
+  Users2,
   ScanLine,
   Settings,
   Sparkles,
@@ -175,8 +176,9 @@ function SidebarContent({
   }
 
   async function signOut() {
-    await api("/auth/logout", { method: "POST" }).catch(() => undefined);
-    router.replace("/login");
+    const r = await api<{ remaining: number }>("/auth/logout", { method: "POST" }).catch(() => ({ remaining: 0 }));
+    // Other people still signed in on this device pick their account (and PIN) themselves.
+    router.replace(r.remaining > 0 ? "/accounts" : "/login");
     router.refresh();
   }
 
@@ -205,7 +207,7 @@ function SidebarContent({
             </button>
           }
         >
-          <MenuLabel>Your gyms</MenuLabel>
+          <MenuLabel>Your workspaces</MenuLabel>
           {gyms.map((g) => (
             <MenuItem key={g.gymId} onSelect={() => g.gymId !== gymId && void switchGym(g.gymId)}>
               <span className="flex-1 truncate">{g.gymName}</span>
@@ -264,7 +266,10 @@ function SidebarContent({
           }
         >
           <MenuItem onSelect={() => router.push("/account")}>
-            <KeyRound /> Account &amp; password
+            <KeyRound /> Account &amp; security
+          </MenuItem>
+          <MenuItem onSelect={() => router.push("/accounts")}>
+            <Users2 /> Switch account
           </MenuItem>
           <MenuSeparator />
           <MenuItem onSelect={() => void signOut()} danger>

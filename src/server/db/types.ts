@@ -61,6 +61,8 @@ export type SessionDoc = {
   createdAt: Date;
   lastSeenAt: Date;
   expiresAt: Date;
+  /** Shared devices: a PIN needed to switch to this account from another one on the same device. */
+  switchPinHash?: string | null;
 };
 
 export type PasswordResetTokenDoc = {
