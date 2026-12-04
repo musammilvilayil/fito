@@ -1,78 +1,90 @@
 # FITO
 
-Gym management and fitness platform for gym owners, trainers and members:
-memberships, payments, QR attendance, trainer management and AI workout
-suggestions that a trainer must approve.
+A complete fitness ecosystem for gyms, trainers, members, workout partners
+and verified business partners: memberships, payments, QR attendance, live
+gym crowd and equipment, gym transfers, trainer-approved AI workout plans,
+nutrition and an AI assistant.
 
-Built as one Next.js (TypeScript) app with a REST API (`/api/v1`) on
-PostgreSQL. Each gym's data is isolated by Postgres row-level security.
+Built as one Next.js 16 (TypeScript) app with a REST API (`/api/v1`) on
+**MongoDB** (Atlas in production). Every gym's data goes through a
+tenant-scoped data layer. AI features use **Google Gemini** and stay
+optional: without a key the app works and hides them.
 
-## Product planning and specifications
-
-The agreed product direction is **FITO — Complete Fitness Ecosystem**:
-gyms, trainers, members, personal workout partners and verified business
-partners. The master specification defines the full target scope; it does
-not imply every listed feature is already implemented. See STATUS.md for
-verified implementation state.
+## Documents
 
 | Document | What's in it |
 |---|---|
-| [Complete Product Specification](docs/FITO_MASTER_PRODUCT_SPEC.md) | All agreed product modules, roles, workflows, AI, privacy, architecture and acceptance criteria |
-| [Design System and UX](docs/DESIGN_SYSTEM.md) | Premium visual direction, proposed tokens, navigation, component principles, screen states and accessibility |
-| [Delivery Roadmap](docs/ROADMAP.md) | Phased implementation sequence and release exit criteria |
-| [Implementation Status](docs/STATUS.md) | What's built, integrations not connected, limitations and decisions needed |
-| [Deployment](docs/DEPLOYMENT.md) | Database, hosting, environment variables, domain and backups |
-| [Testing](docs/TESTING.md) | Testing report, coverage and known gaps |
-| [Architecture](docs/ARCHITECTURE.md) | Application structure, tenancy, security and AI architecture |
-| [Initial Audit](docs/AUDIT.md) | Initial repository audit and technical decisions |
+| [Implementation Status](docs/STATUS.md) | What's built and verified, what isn't, limitations and decisions needed |
+| [Complete Product Specification](docs/FITO_MASTER_PRODUCT_SPEC.md) | The full agreed product scope (target, not a status report) |
+| [Design System and UX](docs/DESIGN_SYSTEM.md) | "Adaptive Premium": tokens, themes, components, states, accessibility |
+| [Architecture](docs/ARCHITECTURE.md) | Structure, tenancy, security, AI architecture |
+| [Deployment](docs/DEPLOYMENT.md) | MongoDB Atlas, Vercel, environment variables, Gemini, backups |
+| [Testing](docs/TESTING.md) | How to run the tests and what they cover |
+| [Delivery Roadmap](docs/ROADMAP.md) | Phases and release exit criteria |
+| [Initial Audit](docs/AUDIT.md) | The original repository audit |
 
 ## Who uses what
 
-* **Owners and managers:** dashboard, members, memberships, payments and
-  receipts, staff and roles, reports, settings.
+* **Owners and managers** (light admin theme): dashboard, members,
+  memberships, payments and receipts, staff and roles, reports,
+  announcements, equipment, gym transfers, attendance corrections, settings
+  (including AI limits).
 * **Front desk:** members, selling and renewing, payments, QR check-in, and
   the printable entrance and exit QR posters.
-* **Trainers:** their assigned members, fitness profiles and health
-  screening, AI or template workout plans they review and approve, the
-  exercise library.
-* **Members:** a mobile-first portal at `/me` with their membership, check-in
-  QR, approved workout plan with logging, progress tracking and receipts.
-  They can join through an invite link from the gym, or sign up themselves
-  (`/signup`), find their gym by name or city and join it. They can also
-  join more gyms and switch between them. Gyms can turn off app sign-ups in
-  Settings.
-* **Trainers** can also add members; those members are assigned to them.
-* **At the gym door:** members check themselves in by scanning the
-  **entrance QR** and out by scanning the **exit QR** (phone camera or the
-  app's scanner). From anywhere, members see **how busy the gym is right
-  now** and the usual busy hours.
-* **Batches:** each member is in the morning batch, the evening batch or
-  "any time". The gym sets the hours and whether check-ins outside the batch
-  are allowed with a warning, refused, or ignored.
-* **Equipment:** owners, managers and trainers search a catalogue of about
-  110 items, add what the gym has and set how many. Everyone in the gym can
-  see the list, and workout plans only use exercises for that equipment.
-* **AI assistant:** "Ask FITO" for members and an admin assistant for staff.
-  It answers from the data the person's role can see, and changes nothing
-  without their confirmation. It needs `ANTHROPIC_API_KEY` on the server; see
-  [Deployment — AI setup](docs/DEPLOYMENT.md#turning-on-ai-workout-drafts-and-the-assistant).
+* **Trainers** (dark theme): their assigned members, fitness profiles and
+  health screening, AI or template workout plans they review and approve,
+  nutrition guidance, the exercise library, equipment status and faults.
+* **Members** (dark, mobile-first app at `/me`): today's workout, membership
+  and dues, check-in QR, workout logging, progress, **food log with photo
+  estimates**, how busy the gym is, **queueing for equipment** and reporting
+  faults, **workout partners**, **Discover** (verified nutritionists,
+  physios, coaches and more), receipts and the **Ask FITO** assistant.
+  Members join through an invite link or sign up (`/signup`) and find their
+  gym. A member belongs to **one gym at a time**; moving to another gym is a
+  **transfer** that the current gym releases, the new gym accepts and the
+  member confirms, choosing what data goes with them.
+* **Families and shared devices:** up to five accounts stay signed in on one
+  device, with an optional PIN per account; switch from the account menu.
+* **Business partners:** list a business from the account menu, add
+  services and verification details, answer enquiries and reviews in the
+  business workspace once FITO has verified them.
+* **FITO platform admins:** verify, reject or suspend businesses and
+  moderate reviews in the platform console (`/platform`).
+
+See [STATUS.md](docs/STATUS.md) for the full list and what's verified.
 
 ## Requirements
 
-* Node.js 22 LTS (20.12 or newer works)
-* PostgreSQL 15 or newer, running on the same computer (or Docker, or a hosted database)
+* Node.js 22 LTS (20.9 or newer works)
+* MongoDB 7 or newer **as a replica set** (FITO uses transactions): a free
+  MongoDB Atlas cluster, or MongoDB in Docker on your computer
 * Git
 
 ## Run on your laptop (Windows, macOS or Linux)
 
-1. Install **Node.js 22 LTS** (nodejs.org), **PostgreSQL** (postgresql.org/download)
-   and **Git**.
-   * The PostgreSQL installer on Windows and macOS asks you to choose a password
-     for the `postgres` user. Remember it.
-   * On a Mac with Homebrew you can instead run
-     `brew install postgresql@16 && brew services start postgresql@16`. That
-     setup has no password.
-2. Get the code:
+1. Install **Node.js 22 LTS** (nodejs.org) and **Git**.
+2. Get a MongoDB, either:
+   * **Docker** (Docker Desktop on Windows/macOS). Run these two commands
+     once:
+
+     ```bash
+     docker run -d --name fito-mongo --restart unless-stopped -p 27017:27017 mongo:8 --replSet rs0 --bind_ip_all
+     ```
+
+     ```bash
+     docker exec fito-mongo mongosh --quiet --eval "rs.initiate({_id:'rs0',members:[{_id:0,host:'127.0.0.1:27017'}]})"
+     ```
+
+   * or **MongoDB Atlas** (cloud.mongodb.com, the free tier is fine for
+     trying it): create a cluster and a database user, allow your IP under
+     *Network Access*, copy the connection string from *Connect → Drivers*,
+     and put it in a file called `.env.local` in the project folder:
+
+     ```
+     MONGODB_URI=mongodb+srv://USER:PASSWORD@CLUSTER.mongodb.net/?retryWrites=true&w=majority
+     ```
+
+3. Get the code, install and start with the demo gym:
 
 ```bash
 git clone https://github.com/musammilvilayil/fito.git
@@ -83,12 +95,6 @@ cd fito
 ```
 
 ```bash
-git checkout fito-web-mvp
-```
-
-3. Install and start, with the demo gym:
-
-```bash
 npm install
 ```
 
@@ -96,20 +102,16 @@ npm install
 npm run demo
 ```
 
-`npm run demo` does four things:
-* It sets up the databases, asking for the PostgreSQL password if there is one.
-* It writes `.env.local`.
-* It creates the demo gym.
-* It builds the app and starts it.
-
-The first run takes a few minutes.
+`npm run demo` creates the indexes, loads the exercise library, writes
+`.env.local` if there isn't one (pointing at the local Docker MongoDB),
+creates the demo gym, builds the app and starts it. The first run takes a
+few minutes.
 
 4. Open http://localhost:3000 and sign in as `demo.owner@example.com` with
-   password `demo1234` (other logins are listed under "Demo gym for sales
-   demos").
+   password `demo1234` (other logins are under "Demo gym" below).
 
-Next time, refresh the demo dates and start. The build is already there unless
-you've pulled new code; if you have, run `npm run build` first.
+Next time, refresh the demo dates and start. If you've pulled new code, run
+`npm run build` first.
 
 ```bash
 npm run db:seed-demo
@@ -119,42 +121,25 @@ npm run db:seed-demo
 npm start
 ```
 
-Stop the app with Ctrl+C in that window.
+**AI features:** add `GEMINI_API_KEY=...` (from
+https://aistudio.google.com/apikey) to `.env.local` and restart. Workout
+drafts, the assistant and food-photo estimates then appear. See
+[Deployment — Gemini](docs/DEPLOYMENT.md#turning-on-ai-gemini).
 
 **Showing it on a phone:** connect the phone to the same Wi-Fi and open the
 "Network" address that `npm start` prints (for example
-`http://192.168.1.5:3000`). If Windows asks whether Node.js may use the
-network, allow it for private networks. Phone browsers only allow the camera
-on https sites, so on a phone use name search for check-in. The laptop's own
-camera works at `localhost`.
+`http://192.168.1.5:3000`), after setting `APP_URL` in `.env.local` to that
+address. Phone browsers only allow the camera on https sites, so on a phone
+use name search for check-in. The laptop's own camera works at `localhost`.
 
-**In GitHub Codespaces:** Docker gives you PostgreSQL, and the setup fills in
-the Codespace's https address for you. Run these in the Codespace terminal:
-
-```bash
-git checkout fito-web-mvp
-```
-
-```bash
-docker run -d --name fito-db --restart unless-stopped -e POSTGRES_PASSWORD=postgres -p 5432:5432 postgres:16
-```
-
-```bash
-npm install
-```
-
-```bash
-PGPASSWORD=postgres npm run demo
-```
-
-When it says *Ready*, open port 3000 from the **Ports** tab. Ports are private
-to your GitHub account by default. Making port 3000 *Public* lets anyone with
-the link open the demo.
+**In GitHub Codespaces:** Docker is available, and the setup fills in the
+Codespace's https address for you. Run the two Docker commands above, then
+`npm install` and `npm run demo`. When it says *Ready*, open port 3000 from
+the **Ports** tab.
 
 **For development**, use `npm run dev` instead of build and start. To set up
-the databases without the demo gym, run `npm run db:setup-local`. It's safe
-to re-run, and you can set `PGHOST`, `PGPORT`, `PGUSER` or `PGPASSWORD` if
-your PostgreSQL differs from the defaults.
+the database without the demo gym, run `npm run db:setup-local` (safe to
+re-run).
 
 ## Scripts
 
@@ -164,16 +149,16 @@ your PostgreSQL differs from the defaults.
 | `npm run build` / `npm start` | Production build and server |
 | `npm run typecheck` | Generates route types and runs TypeScript |
 | `npm run lint` | ESLint |
-| `npm test` | Unit + integration tests (needs the `fito_test` database) |
-| `npm run test:e2e` | Playwright tests (desktop + mobile) against a production build. If you start the server yourself, use `ASSISTANT_PROVIDER=fake npm run start` |
-| `npm run db:migrate` | Applies migrations using `DATABASE_ADMIN_URL` |
-| `npm run db:generate` | Generates a migration after editing `src/server/db/schema.ts` |
-| `npm run db:seed-exercises` | Loads or updates the global exercise library using `DATABASE_ADMIN_URL` |
-| `npm run db:seed-demo` | Creates or refreshes the **demo gym** for sales demos (see below) |
-| `npm run db:setup-local` | Creates the local databases, applies migrations, loads exercises, writes `.env.local` |
+| `npm test` | Unit + integration tests against MongoDB (database `fito_test`) |
+| `npm run test:e2e` | Playwright tests (desktop + mobile) against a production build. It starts the server with `AI_PROVIDER=fake`; if you start it yourself, do the same |
+| `npm run db:migrate` | Creates or updates the MongoDB indexes (run on every deploy; safe to re-run) |
+| `npm run db:seed-exercises` | Loads or updates the global exercise library |
+| `npm run platform:admin -- grant <email or phone>` | Makes someone a FITO platform admin (`revoke` removes it) |
+| `npm run db:seed-demo` | Creates or refreshes the **demo gym** (see below) |
+| `npm run db:setup-local` | Indexes and exercises in `fito` and `fito_test`, writes `.env.local` |
 | `npm run demo` | Local setup, demo gym, build and start, in one command |
 
-## Demo gym for sales demos
+## Demo gym
 
 ```bash
 npm run db:seed-demo
@@ -185,8 +170,8 @@ This creates **FITO Demo Gym**, marked with a "Demo data" badge in the app. It h
 * about two months of history: memberships, renewals, payments with receipts,
   dues, freezes, expiring and lapsed members, check-ins with morning and
   evening peaks, trainer-approved workout plans, workout logs and weigh-ins;
-* morning and evening batches (check-ins follow each member's batch), most
-  visits checked out at the exit, and an equipment list of 45 items.
+* morning and evening batches, most visits checked out at the exit, and an
+  equipment list of 45 items.
 
 Dates are relative to the day you run it, so run it again before a demo. That
 replaces the old demo gym; gyms without the demo flag are never touched.
@@ -209,6 +194,6 @@ so don't send WhatsApp messages from the demo gym.
 ## Environment variables
 
 All variables are listed with comments in [`.env.example`](.env.example) and
-explained in [Deployment](docs/DEPLOYMENT.md#environment-variables).
-The app works without `ANTHROPIC_API_KEY`: workout drafts then come from
-FITO's rule-based templates and are labelled as such.
+explained in [Deployment](docs/DEPLOYMENT.md#environment-variables). Only
+`MONGODB_URI` and `APP_URL` are required. Never commit real values;
+`.env.local` is ignored by git.

@@ -8,6 +8,7 @@ import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { formatDate, formatDateTime, formatTime } from "@/shared/dates";
 import { formatINR } from "@/shared/money";
 import { formatPhone } from "@/shared/phone";
+import { plural } from "@/shared/text";
 import { METHOD_LABELS } from "@/shared/schemas/billing";
 import { sequential } from "@/server/db/scope";
 import { inGym } from "@/server/auth/context";
@@ -127,7 +128,7 @@ export default async function MemberProfilePage() {
       </Card>
 
       <Card>
-        <CardHeader title="Attendance" description={`${visits.total} visits in total · ${visits.last30} in the last 30 days`} />
+        <CardHeader title="Attendance" description={`${plural(visits.total, "visit")} in total · ${visits.last30} in the last 30 days`} />
         {visits.visits.length === 0 ? (
           <CardBody className="text-sm text-ink-muted">No visits yet.</CardBody>
         ) : (

@@ -2,6 +2,13 @@
 
 _Audit date: 14 November 2026_
 
+> **Superseded decisions (December 2026):** the database moved from
+> PostgreSQL + Drizzle with row-level security to **MongoDB** (Atlas in
+> production) with a tenant-scoped data layer, and the AI provider moved from
+> Claude to **Google Gemini** behind the same provider boundary. See
+> `ARCHITECTURE.md` for the current design. The table below is kept as the
+> original record.
+
 ## What was in the repository
 
 | Item | Finding |

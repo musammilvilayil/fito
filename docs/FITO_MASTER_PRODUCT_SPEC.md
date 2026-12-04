@@ -168,7 +168,7 @@ Business Partners have a separate account type, verification and workspace, dist
 - Never share member health data without specific consent; avoid unverified medical claims/credentials.
 
 ## 11. FITO AI — integrated AI ecosystem
-FITO AI is a context-aware assistant embedded in relevant screens, not just a standalone chat. Audit and extend the existing repository assistant/Claude integration rather than duplicating it.
+FITO AI is a context-aware assistant embedded in relevant screens, not just a standalone chat. Audit and extend the existing repository assistant integration (now on Google Gemini) rather than duplicating it.
 
 ### Experiences by role
 - Member AI Coach: explain approved workouts, exercise technique, progress, general fitness and gym information.
@@ -196,7 +196,7 @@ FITO AI is a context-aware assistant embedded in relevant screens, not just a st
 - AI-proposed writes require explicit confirmation and audit.
 - Protect conversations and member data across roles/tenants.
 - Rate limits, monthly budgets, usage/cost logs and provider failure handling.
-- Provider abstraction; retain existing Anthropic provider where appropriate without hard-coding FITO to one vendor.
+- Provider abstraction: Google Gemini is the selected provider, without hard-coding FITO to one vendor.
 - Clearly identify AI-generated content and uncertainty.
 
 ## 12. Notifications and communication
@@ -244,7 +244,7 @@ Navigation is permission-aware; no dead-end links.
 Every important screen defines: default/populated, loading, empty, success, error, offline, permission denied, validation error, session expired, unauthorized, sync pending and sync failed. Also cover stale data, partial failure, duplicate submission, retry and destructive confirmation.
 
 ## 18. Security, privacy and reliability
-- Preserve PostgreSQL RLS and tenant isolation.
+- Preserve tenant isolation (the MongoDB tenant-scoped data layer).
 - Enforce permissions server-side; UI hiding is not authorization.
 - Validate API inputs and AI outputs; secure sessions/tokens, CSRF, rate limits and headers.
 - Audit payments/refunds, transfers, data sharing, staff changes, AI writes and support access.
@@ -255,10 +255,10 @@ Every important screen defines: default/populated, loading, empty, success, erro
 - Backups, restore drills, monitoring, incident response, accessibility and real-device testing before scale.
 
 ## 19. Technical architecture
-- Preserve the existing Next.js + TypeScript modular monolith, REST API and PostgreSQL + Drizzle.
+- Preserve the existing Next.js + TypeScript modular monolith and REST API, on MongoDB (Atlas in production).
 - Keep business logic in server modules; share schemas/contracts with clients.
 - Existing /api/v1 remains the Expo integration boundary.
-- PostgreSQL RLS remains the tenant boundary.
+- The tenant-scoped data layer (`src/server/db/scope.ts`) is the tenant boundary; every gym-owned collection goes through it.
 - Add transfer, partner, business partner, crowd/equipment, scheduling, notifications and analytics modules incrementally.
 - AI remains behind a provider abstraction with scoped server tools.
 - Do not introduce microservices until scale or clear domain boundaries justify them.

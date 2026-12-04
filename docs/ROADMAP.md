@@ -2,7 +2,7 @@
 Turn the Complete Fitness Ecosystem specification into safe, testable releases.
 
 ## Operating rules
-- Preserve the existing Next.js / TypeScript / PostgreSQL / Drizzle modular monolith.
+- Preserve the existing Next.js / TypeScript / MongoDB modular monolith.
 - Verify current behavior before changing it.
 - A requirement is not complete merely because it appears in a design or document.
 - Each release requires migrations, permissions, tests, responsive review and updated status documentation.

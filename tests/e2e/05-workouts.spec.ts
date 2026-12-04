@@ -51,13 +51,13 @@ test("trainer builds, safety-checks and approves a workout plan", async ({ page,
   await t.getByRole("dialog").getByRole("button", { name: "Record clearance" }).click();
   await expect(t.getByText("Cleared: Physio letter seen; avoid jumping")).toBeVisible();
 
-  // Generate (no API key in this environment → template fallback with a notice)
+  // Generate with AI (the E2E server runs the scripted stand-in model): it's a draft until a trainer approves
   await t.getByRole("link", { name: "New plan" }).click();
   await expect(t.getByRole("radio", { name: /Draft with AI/ })).toHaveAttribute("aria-checked", "true");
   await t.getByRole("button", { name: "Create draft for review" }).click();
   await expect(t).toHaveURL(/\/workouts\/[0-9a-f-]{36}$/);
   await expect(t.getByText("Needs review").first()).toBeVisible();
-  await expect(t.getByText("Template", { exact: true })).toBeVisible();
+  await expect(t.getByText("AI draft", { exact: true })).toBeVisible();
   await expectNoSideScroll(t);
 
   // Edit: add a deep-knee exercise for a knee-limited member → safety note

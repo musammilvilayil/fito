@@ -164,7 +164,7 @@ function localInput(d: Date) {
 function InviteDialog({ target, onClose }: { target: Target; onClose: () => void }) {
   const router = useRouter();
   const [kind, setKind] = useState<"permanent" | "temporary">("permanent");
-  const [shares, setShares] = useState<PartnerScope[]>(["workouts"]);
+  const [shares, setShares] = useState<PartnerScope[]>([]);
   const [message, setMessage] = useState("");
   const [title, setTitle] = useState("Workout together");
   // Next quarter hour, for 90 minutes (computed once, when the dialog opens).

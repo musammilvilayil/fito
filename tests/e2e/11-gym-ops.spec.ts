@@ -113,7 +113,7 @@ test("the member's in-app scanner reads the entrance poster with the camera", as
   await m.getByLabel("Choose a password").fill("member-pass");
   await m.getByRole("button", { name: /Create account/ }).click();
   await expect(m).toHaveURL(/\/me$/);
-  await m.getByRole("link", { name: "Scan gym QR" }).click();
+  await m.getByRole("link", { name: "Scan in" }).click();
   await m.getByRole("button", { name: "Open camera" }).click();
   await expect(m.getByRole("heading", { name: "You're checked in" })).toBeVisible({ timeout: 15000 });
   await expect(m.getByLabel("Camera preview")).toBeHidden();
@@ -276,7 +276,7 @@ test("members can see the gym's equipment, and the crowd card works on phones", 
   await m.getByRole("link", { name: "See gym equipment" }).click();
   await expect(m.getByRole("heading", { name: /Equipment at Look Gym/ })).toBeVisible();
   await expect(m.getByText("Spin bike")).toBeVisible();
-  await expect(m.getByText("× 8")).toBeVisible();
+  await expect(m.getByText("8 of 8 free")).toBeVisible();
   await expectNoSideScroll(m);
   // Members can't change it.
   const denied = await m.request.post("/api/v1/equipment", { data: { catalogKey: "rowing-machine" }, headers: { origin: baseURL! } });

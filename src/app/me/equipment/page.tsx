@@ -5,6 +5,7 @@ import { inGym } from "@/server/auth/context";
 import { requireMemberContext } from "@/server/auth/page";
 import { sequential } from "@/server/db/scope";
 import { listEquipment, listFaultReports, myQueue } from "@/server/modules/equipment/service";
+import { plural } from "@/shared/text";
 import { EquipmentFloor } from "./equipment-floor";
 
 export const metadata: Metadata = { title: "Gym equipment" };
@@ -26,7 +27,7 @@ export default async function MemberEquipmentPage() {
       <div className="px-1">
         <h1 className="text-[24px] font-semibold tracking-tight">Equipment at {ctx.gym.name}</h1>
         <p className="text-sm text-ink-muted">
-          {list.items.length ? `Live status of ${list.items.length} kinds of equipment. Queue for a machine once you've checked in.` : "The gym hasn't listed its equipment yet."}
+          {list.items.length ? `Live status of ${plural(list.items.length, "kind")} of equipment. Queue for a machine once you've checked in.` : "The gym hasn't listed its equipment yet."}
         </p>
       </div>
       <EquipmentFloor

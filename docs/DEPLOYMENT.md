@@ -1,17 +1,19 @@
 # Deploying FITO
 
-This guide puts FITO on a subdomain of a domain you already own, for example
-`app.yourgym-domain.in`. Nothing here buys a domain or changes DNS for you:
-the one DNS record you add is listed in step 6, and you add it yourself.
+This guide puts FITO on **Vercel** with **MongoDB Atlas**, on a subdomain of
+a domain you already own (for example `app.yourgym-domain.in`). Nothing here
+buys a domain or changes DNS for you: the one DNS record you add is listed
+in step 6, and you add it yourself.
 
 > **Decisions that need the owner's approval before going live**
 > 1. **Hosting plan.** Vercel's free Hobby plan is for personal,
 >    non-commercial projects. A paid gym product needs a paid plan (Vercel
->    Pro) or another host such as a small VPS (option B below).
-> 2. **Database plan.** Supabase's free tier pauses idle projects and has no
->    point-in-time recovery. For real member and payment data, use a paid
->    plan or another managed Postgres with daily backups.
-> 3. **The DNS record** in step 6.
+>    Pro) or another Node.js host (option B below).
+> 2. **Database tier.** Atlas's free M0 tier has no backups and shared
+>    resources. For real member and payment data, use a dedicated tier with
+>    continuous backups (point-in-time restore).
+> 3. **Gemini API billing** if you turn on AI features.
+> 4. **The DNS record** in step 6.
 >
 > Check current terms and prices on the providers' sites; they change.
 
@@ -19,10 +21,10 @@ the one DNS record you add is listed in step 6, and you add it yourself.
 
 | Item | Notes |
 |---|---|
-| PostgreSQL 15+ | Mumbai region (`ap-south-1`) keeps latency low for Kerala. Supabase, Neon, AWS RDS or your own server all work. |
+| MongoDB Atlas cluster | Any Atlas cluster is a replica set, which FITO needs for transactions. Choose **Mumbai (`ap-south-1`)** to sit next to the app. |
 | Node.js 22 host | Vercel (option A) or any Linux server (option B). |
 | Your domain's DNS access | To add one CNAME (or A) record for the subdomain. |
-| Anthropic API key (optional) | Without it, plans come from FITO's rule-based templates. |
+| Gemini API key (optional) | Without it, workout drafts come from FITO's rule-based templates, and the assistant and food-photo estimates are hidden. |
 
 ## Environment variables
 
@@ -31,75 +33,70 @@ list with comments.
 
 | Variable | Required | Example / notes |
 |---|---|---|
-| `DATABASE_URL` | yes | Connection as the **`fito_app`** role. Never the table owner: row-level security does not apply to the owner. |
-| `DATABASE_ADMIN_URL` | migrations only | Owner connection for `db:migrate` and `db:seed-exercises`. Do **not** set it on the web host. |
-| `APP_URL` | yes | `https://app.yourgym-domain.in` with no trailing slash. Used in invite/reset links and the CSRF check, and an `https` value makes the session cookie `Secure`. |
+| `MONGODB_URI` | yes | `mongodb+srv://USER:PASSWORD@CLUSTER.mongodb.net/?retryWrites=true&w=majority`. Use a database user with *readWrite* on the FITO database only. |
+| `MONGODB_DB` | optional | Database name, default `fito`. |
+| `MONGODB_POOL_MAX` | optional | Connections per server instance, default 10. Keep it low (5 to 10) on serverless. |
+| `APP_URL` | yes | `https://app.yourgym-domain.in` with no trailing slash. Used in invite/reset links and the CSRF check; an `https` value makes the session cookie `Secure`. |
 | `SIGNUP_ACCESS_CODE` | recommended | When set, creating a gym at `/register` needs this code. Keep it set during the pilot. |
-| `ANTHROPIC_API_KEY` | optional | Server-only. Turns on AI workout drafts and the in-app assistant (see "Turning on AI" below). |
-| `AI_MODEL` | optional | Default `claude-opus-5-5`. |
-| `AI_MONTHLY_LIMIT_DEFAULT` | optional | AI workout drafts per gym per month (default 100). Owners change it in Settings → AI. |
+| `GEMINI_API_KEY` | optional | Server only. Turns on AI workout drafts, the assistant and food-photo estimates (see "Turning on AI" below). |
+| `AI_PROVIDER` | optional | Leave as `gemini`. `fake` is a scripted model for automated tests only; never set it in production. |
+| `AI_MODEL` | optional | Default `gemini-flash-latest` (follows Google's current Flash release). Pin a specific model if you prefer stable behaviour. |
 | `ASSISTANT_MODEL` | optional | Assistant model; defaults to `AI_MODEL`. |
-| `ASSISTANT_EFFORT` | optional | `low` (default: fastest and cheapest), `medium` or `high`. |
-| `ASSISTANT_MONTHLY_MESSAGES_DEFAULT` | optional | Messages per person per month (default 300). Owners change it in Settings → AI. |
-| `ASSISTANT_PROVIDER` | optional | Leave unset (`anthropic`). `fake` is a scripted model for automated tests only. |
+| `AI_PRICE_INPUT_PER_MTOK`, `AI_PRICE_OUTPUT_PER_MTOK` | optional | Your Gemini prices in USD per million tokens, for the cost estimates owners see. |
+| `AI_MONTHLY_LIMIT_DEFAULT` | optional | AI workout drafts per gym per month (default 100). Owners change it in Settings → AI. |
+| `ASSISTANT_MONTHLY_MESSAGES_DEFAULT` | optional | Assistant messages per person per month (default 300). Owners change it in Settings → AI. |
+| `FOOD_ESTIMATES_DAILY_LIMIT` | optional | Food-photo estimates per member per day (default 15). There's also a backstop of 2,000 per gym per month. |
 | `EXERCISE_MEDIA_BASE_URL` | optional | Exercise images. Defaults to the public-domain free-exercise-db on GitHub; point it at your own storage/CDN for production. |
-| `DATABASE_POOL_MAX` | optional | Connections per server instance. Keep 3 to 5 on serverless. |
 | `LOG_LEVEL` | optional | `info` in production. |
 
-## Step 1: Create the database
+## Step 1: Create the Atlas cluster
 
-Create a Postgres 15+ database in Mumbai. You need two connection strings:
+1. In Atlas (cloud.mongodb.com), create a project and a cluster in
+   **AWS Mumbai (`ap-south-1`)**.
+2. **Database Access:** add a database user with a long random password and
+   the built-in role *readWrite* on database `fito` (or your `MONGODB_DB`).
+3. **Network Access:** Vercel functions don't have fixed IP addresses on
+   most plans, so the usual choice is to allow `0.0.0.0/0` and rely on the
+   database password (Atlas requires TLS). If your plan offers static
+   egress IPs or private networking, allow only those instead.
+4. **Connect → Drivers** gives the `mongodb+srv://` connection string.
+   Put the user name and password in it; that's `MONGODB_URI`.
+5. **Backups:** on a dedicated tier, turn on *Continuous Cloud Backup* so
+   you can restore to a point in time.
 
-* **Owner** (for migrations): the provider's admin user. On Supabase use
-  the *direct* or *session pooler* string (port 5432) with the `postgres`
-  user.
-* **App** (for the running site): the `fito_app` role created by the
-  migrations (step 2). On Supabase use the *transaction pooler* (port 6543)
-  and the user name `fito_app.<project-ref>`.
+## Step 2: Create indexes and load the exercise library
 
-FITO sets its tenant variables with `set_config(..., true)`, which only last
-for the current transaction, and it doesn't use named prepared statements.
-That makes it safe to run behind transaction-mode poolers (Supabase
-Supavisor, PgBouncer).
-
-On Supabase, also turn off the **Data API** (Project settings → API). FITO
-doesn't use it, and the migrations already revoke access from the `anon` and
-`authenticated` roles.
-
-## Step 2: Run migrations and load the exercise library
-
-From your computer or CI, with the **owner** string:
+From your computer or CI, with the connection string:
 
 ```bash
 npm ci
 ```
 
 ```bash
-DATABASE_ADMIN_URL="postgres://postgres:...@...:5432/postgres" npm run db:migrate
+MONGODB_URI="mongodb+srv://..." npm run db:migrate
 ```
 
 ```bash
-DATABASE_ADMIN_URL="postgres://postgres:...@...:5432/postgres" npm run db:seed-exercises
+MONGODB_URI="mongodb+srv://..." npm run db:seed-exercises
 ```
 
-Both are safe to re-run. Migrations create the `fito_app` role without a
-password (it can't log in yet).
+Both are safe to re-run. `db:migrate` checks that the server is a replica
+set and creates every collection's indexes and unique constraints,
+including the TTL indexes that expire sessions, reset links and rate-limit
+counters. Run it on **every deploy** (before the new code goes live) so new
+indexes exist when the code needs them.
 
-## Step 3: Let `fito_app` log in
+## Step 3: Make yourself a platform admin
 
-Pick a long random password and run this once as the owner (`psql` or the
-provider's SQL editor):
+Businesses listed by partners stay hidden until a FITO platform admin
+verifies them. After you've created your own account (step 5), run:
 
-```sql
-ALTER ROLE fito_app WITH LOGIN PASSWORD 'a-long-random-password';
+```bash
+MONGODB_URI="mongodb+srv://..." npm run platform:admin -- grant you@example.com
 ```
 
-Then check that row-level security is in force for that role. This should
-return `false`:
-
-```sql
-SELECT rolbypassrls FROM pg_roles WHERE rolname = 'fito_app';
-```
+`revoke` removes the role. Phone numbers work too. Platform admins see a
+**Platform console** in the account menu.
 
 ## Step 4: Deploy the app
 
@@ -108,17 +105,21 @@ SELECT rolbypassrls FROM pg_roles WHERE rolname = 'fito_app';
 1. Import the GitHub repository in Vercel. The framework preset is
    Next.js; build command `npm run build`; Node.js 22.
 2. `vercel.json` pins functions to **Mumbai (`bom1`)**, next to the
-   database. Keep the database in the same region.
-3. Add the environment variables above (Production scope). Leave out
-   `DATABASE_ADMIN_URL`.
-4. Deploy. The AI draft endpoint asks for up to 180 seconds
-   (`maxDuration` in `src/app/api/v1/workouts/generate/route.ts`). Confirm
-   your plan allows that; if not, lower it, since template fallback still
-   works.
+   Atlas cluster. Keep them in the same region.
+3. Add the environment variables above (Production scope).
+4. Deploy. The AI draft endpoint asks for up to 180 seconds and the
+   assistant streams for up to 120 seconds (`maxDuration` in
+   `src/app/api/v1/workouts/generate/route.ts` and
+   `src/app/api/v1/assistant/chat/route.ts`). Confirm your plan allows
+   that; if not, lower them.
+
+The MongoDB client is created once per server instance and reused across
+requests (`src/server/db/mongo.ts`), so warm functions don't open new
+connections. `MONGODB_POOL_MAX` caps connections per instance.
 
 ### Option B: Your own Linux server
 
-1. Install Node.js 22, and Postgres if it runs on the same machine.
+1. Install Node.js 22.
 2. Run these commands:
 
 ```bash
@@ -130,36 +131,45 @@ npm ci && npm run build
 ```
 
 3. Put the variables in a root-readable env file and run `npm start` (port
-   3000) under systemd or pm2.
+   3000) under systemd or pm2. Allow the server's IP in Atlas *Network
+   Access*.
 4. Put Caddy or nginx in front for HTTPS. Caddy gets certificates
    automatically once DNS points at the server.
 
-## Turning on AI (workout drafts and the assistant)
+## Turning on AI (Gemini)
 
-1. Create an API key in the Anthropic Console (console.anthropic.com), in an
-   organisation with billing set up. Paying for API usage is your decision.
-   FITO shows an estimated monthly cost in Settings → AI.
-2. Add it to the **server's** environment as `ANTHROPIC_API_KEY` (Vercel:
+1. Create an API key in Google AI Studio (https://aistudio.google.com/apikey)
+   for a Google Cloud project with billing set up if you need more than the
+   free quota. Paying for API usage is your decision; FITO shows an
+   estimated monthly cost in Settings → AI.
+2. Add it to the **server's** environment as `GEMINI_API_KEY` (Vercel:
    Project → Settings → Environment Variables, Production) and redeploy.
    Never put it in code, in `NEXT_PUBLIC_*` variables or in the database.
-3. The server must be able to reach `api.anthropic.com` over HTTPS.
+3. The server must be able to reach `generativelanguage.googleapis.com`
+   over HTTPS.
 4. Sign in as the owner and open **Settings → AI**. It should say
    *Connected*. Press **Test connection**, which sends one tiny request.
 5. In the same card, choose whether members and staff can use the assistant
    and set the monthly limits.
+6. Check one of each on staging: an AI workout draft (it must stay a draft
+   until a trainer approves it), one assistant question, and one food photo
+   estimate.
 
-The chat endpoint streams for up to 120 seconds
-(`src/app/api/v1/assistant/chat/route.ts`) and workout drafts up to 180
-seconds. Check your hosting plan allows that.
+What's sent to Gemini: the member's fitness profile, limitations and the
+gym's equipment for workout drafts; the question and the results of the
+backend tools for the assistant; the shrunk photo and/or the description
+for food estimates. FITO doesn't store food photos, and the usage log keeps
+only counts, tokens and cost, never prompts or photos.
 
 ## Step 5: First sign-in
 
 1. Open `https://<your-subdomain>/register`, enter the
    `SIGNUP_ACCESS_CODE`, and create the first gym and owner account.
 2. Complete **Settings → Gym profile**: receipt prefix, GSTIN if you
-   have one, and equipment. The equipment list drives which exercises plans
-   can use.
-3. Add plans, invite staff, add or import members.
+   have one, capacity, batches and equipment. The equipment list drives
+   which exercises plans can use.
+3. Add plans, invite staff, add or import members, and print the entrance
+   and exit QR posters.
 
 ## Step 6: Connect your existing domain (you make this change)
 
@@ -178,16 +188,30 @@ untouched.
 
 ## A separate demo site (for showing gym owners)
 
-For sales demos, deploy a second copy of FITO with its **own database**, for
-example `demo.yourgym-domain.in`. That's one more DNS record, which you add.
-Then fill it with sample data:
+For sales demos, deploy a second copy of FITO with its **own database**
+(another Atlas database name or cluster), for example
+`demo.yourgym-domain.in`. That's one more DNS record, which you add. Then
+fill it with sample data:
 
 ```bash
-DATABASE_URL="postgres://fito_app...@.../demo" DATABASE_ADMIN_URL="postgres://postgres...@.../demo" APP_URL="https://demo.yourgym-domain.in" npm run db:seed-demo -- --confirm --password "a-long-password"
+MONGODB_URI="mongodb+srv://..." MONGODB_DB="fito_demo" APP_URL="https://demo.yourgym-domain.in" npm run db:seed-demo -- --confirm --password "a-long-password"
 ```
 
-Re-run it before a demo to move the dates forward. Keep demo data off the live
-site that real gyms use.
+Re-run it before a demo to move the dates forward. Keep demo data off the
+live site that real gyms use.
+
+## Staging check before launch
+
+This build was tested against MongoDB 8 running locally as a replica set and
+against a scripted AI model. Before real gyms use it, run once on a staging
+deployment with your Atlas cluster and Gemini key:
+
+* `npm run db:migrate` reports *Indexes ready*.
+* Sign up a gym, sell a membership (this runs a multi-document
+  transaction), open the receipt PDF, check a member in.
+* Request a gym transfer between two test gyms and complete it.
+* Settings → AI → **Test connection**, then one AI draft, one assistant
+  question and one food photo.
 
 ## Smoke test after each deploy
 
@@ -196,8 +220,8 @@ site that real gyms use.
 * Sign in as owner. The dashboard loads and the **Exercise library**
   shows 820+ exercises.
 * Sell a test membership and open its receipt PDF.
-* On a phone: open **Attendance → Open check-in scanner**, allow the camera, and scan a
-  member's QR from another screen.
+* On a phone: open **Attendance → Open check-in scanner**, allow the camera,
+  and scan a member's QR from another screen.
 * Invite a test member, open the link on a phone, and confirm `/me` shows
   the QR, membership and plan.
 * Create an AI draft (or a template draft if no key) and approve it. The
@@ -208,30 +232,29 @@ site that real gyms use.
 
 ## Backups and updates
 
-* **Backups:** turn on daily backups at your database provider. In
-  addition, take a weekly logical backup kept off-site:
+* **Backups:** turn on Atlas continuous backups on a dedicated tier. In
+  addition, take a weekly logical backup kept off-site with the MongoDB
+  Database Tools:
 
 ```bash
-pg_dump --format=custom --no-owner "$DATABASE_ADMIN_URL" > fito-$(date +%F).dump
+mongodump --uri="$MONGODB_URI" --db=fito --gzip --archive=fito-$(date +%F).gz
 ```
 
-* **Before every migration**, take a `pg_dump`. Migrations only move
-  forward; to undo one, restore the dump.
-* **Updates:** merge to the deployed branch, run `npm run db:migrate` with
-  the owner string *before* the new code goes live when a release adds
-  migrations, then deploy. Vercel can roll back the code instantly; the
-  database is restored from the dump if needed.
-* **Secrets:** rotate the `fito_app` password and the Anthropic key if they
-  are ever exposed. Changing `fito_app`'s password needs only an env update
-  and a redeploy. Sessions are stored hashed in the database; to sign
-  everyone out, run `DELETE FROM sessions;` as the owner.
+  Restore with `mongorestore --uri=... --gzip --archive=<file>`.
+* **Updates:** merge to the deployed branch, run `npm run db:migrate`
+  *before* the new code goes live, then deploy. Index changes only add;
+  Vercel can roll back the code instantly.
+* **Secrets:** rotate the Atlas database password and the Gemini key if
+  they are ever exposed; each needs only an env update and a redeploy.
+  Sessions are stored hashed in the database; to sign everyone out, delete
+  the documents in the `sessions` collection.
 
 ## Production notes
 
 * **Exercise images** load from GitHub's raw file host by default. That is
   fine for a pilot. For production, copy the images to your own storage and
   set `EXERCISE_MEDIA_BASE_URL`.
-* **Rate limits** (login, registration, invites, resets) live in the
+* **Rate limits** (login, registration, invites, resets, AI) live in the
   database, so they work across serverless instances.
 * **Time zone:** each gym has its own (default `Asia/Kolkata`). Membership
   dates and "today" follow the gym, not the server.

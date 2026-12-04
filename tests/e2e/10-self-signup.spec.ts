@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { expectNoSideScroll, registerGym, testPhone } from "./helpers";
 
-test("a member signs up, finds and joins gyms, and switches between them", async ({ page, browser, baseURL }, info) => {
+test("a member signs up, joins a gym, and transfers to another gym with both gyms' approval", async ({ page, browser, baseURL }, info) => {
   test.setTimeout(90_000);
   const stamp = `${info.project.name} ${Date.now() % 100000}`;
   const gymA = `Riverside Fitness ${stamp}`;
@@ -35,18 +35,41 @@ test("a member signs up, finds and joins gyms, and switches between them", async
   await page.goto("/members");
   await expect(page.getByText("Gopika Suresh").filter({ visible: true }).first()).toBeVisible();
 
-  // Join a second gym from the account menu, then switch back.
+  // Moving gyms is a transfer, not a second membership: request it from the account menu.
   await m.getByRole("button", { name: "Account menu" }).click();
-  await m.getByRole("menuitem", { name: "Join another gym" }).click();
-  await expect(m).toHaveURL(/\/join$/);
+  await m.getByRole("menuitem", { name: "Move to another gym" }).click();
+  await expect(m).toHaveURL(/\/me\/profile\/transfer$/);
   await m.getByLabel("Search gyms").fill(gymB);
-  await m.getByRole("button", { name: `Join ${gymB}` }).click();
-  await expect(m).toHaveURL(/\/me$/);
-  await expect(m.getByText(gymB).first()).toBeVisible();
+  await m.getByRole("radio", { name: new RegExp(gymB) }).click();
+  await m.getByLabel("Reason (optional)").fill("Moving closer to work");
+  await m.getByRole("button", { name: `Request transfer to ${gymB}` }).click();
+  await expect(m.getByText(`Request sent to ${gymA}`)).toBeVisible();
+  await expectNoSideScroll(m);
 
+  // The current gym releases them, then the new gym accepts.
+  await page.goto("/transfers");
+  await page.getByRole("button", { name: "Release" }).first().click();
+  await page.getByRole("dialog").getByRole("button", { name: "Release" }).click();
+  await expect(page.getByText(/Released Gopika Suresh/)).toBeVisible();
+  await ownerB.goto("/transfers");
+  await ownerB.getByRole("button", { name: "Accept" }).first().click();
+  await ownerB.getByRole("dialog").getByRole("button", { name: "Accept" }).click();
+  await expect(ownerB.getByText(/Accepted Gopika Suresh/)).toBeVisible();
+
+  // The member reviews what moves, consents and lands at the new gym.
+  await m.reload();
+  await expect(m.getByText(`${gymB} accepted you`)).toBeVisible();
+  const confirm = m.getByRole("button", { name: "Confirm and move" });
+  await expect(confirm).toBeDisabled();
+  await m.getByLabel(`I want to move my membership to ${gymB}.`).check();
+  await confirm.click();
+  await expect(m.getByText(`Welcome to ${gymB}`)).toBeVisible();
+  await m.goto("/me");
+  await expect(m.getByText(gymB).first()).toBeVisible();
+  // One gym at a time: the old gym is no longer in the account menu.
   await m.getByRole("button", { name: "Account menu" }).click();
-  await m.getByRole("menuitem", { name: new RegExp(gymA) }).click();
-  await expect(m.getByText(gymA).first()).toBeVisible();
+  await expect(m.getByRole("menuitem", { name: new RegExp(gymA) })).toHaveCount(0);
+  await m.keyboard.press("Escape");
 
   // A gym that turns off app sign-ups disappears from search.
   await ownerB.goto("/settings");

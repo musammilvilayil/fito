@@ -157,9 +157,9 @@ describe("nutrition", () => {
     expect(status(await est({ image: PHOTO }).catch((e) => e))).toBe(503);
     expect(await db.collection("aiGenerations").countDocuments({ feature: "food_estimate", status: "failed" })).toBe(2);
 
-    // Daily cap per person.
+    // Daily cap per person (FOOD_ESTIMATES_DAILY_LIMIT, 15 by default); 5 used above.
     setAiProviderForTests(fakeProvider());
-    for (let i = 0; i < 5; i++) await est({ description: "Idli" });
+    for (let i = 0; i < 10; i++) await est({ description: "Idli" });
     expect(status(await est({ description: "Idli" }).catch((e) => e))).toBe(429);
   });
 });

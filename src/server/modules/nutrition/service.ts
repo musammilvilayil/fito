@@ -6,6 +6,7 @@ import { aiProvider, AiOutputError, AiRefusedError, costMicroUsd } from "../../a
 import { hasPermission, inGym, type GymContext } from "../../auth/context";
 import { rateLimit } from "../../auth/session";
 import { withId, type Tx } from "../../db/scope";
+import { env } from "../../env";
 import { AppError, badRequest, forbidden, notFound, serviceUnavailable, tooManyRequests } from "../../errors";
 import { logger } from "../../logger";
 import { audit } from "../audit";
@@ -21,7 +22,7 @@ import { aiLog, assertCanCoach } from "../workouts/service";
  * are sent to the AI provider for the estimate and not stored by FITO.
  */
 
-const FOOD_ESTIMATES_PER_DAY = 10;
+/** Per gym per month, a backstop on top of the per-person daily limit (FOOD_ESTIMATES_DAILY_LIMIT). */
 const FOOD_ESTIMATES_PER_GYM_MONTH = 2000;
 
 function requireMember(ctx: GymContext) {
@@ -165,8 +166,9 @@ export async function estimateFood(ctx: GymContext, input: z.output<typeof foodE
   requireMember(ctx);
   const ai = aiProvider();
   if (!ai) throw serviceUnavailable("Food estimates aren't available at this gym yet. You can still log food by hand.");
-  await rateLimit(`food-estimate:${ctx.user.id}`, FOOD_ESTIMATES_PER_DAY, 86_400).catch((err: unknown) => {
-    if (err instanceof AppError && err.status === 429) throw tooManyRequests(`You've used today's ${FOOD_ESTIMATES_PER_DAY} estimates. Log the rest by hand.`);
+  const perDay = env().FOOD_ESTIMATES_DAILY_LIMIT;
+  await rateLimit(`food-estimate:${ctx.user.id}`, perDay, 86_400).catch((err: unknown) => {
+    if (err instanceof AppError && err.status === 429) throw tooManyRequests(`You've used today's ${perDay} estimates. Log the rest by hand.`);
     throw err;
   });
   const used = await inGym(ctx, (tx) => tx.aiGenerations.countDocuments({ feature: "food_estimate", createdAt: { $gte: gymMonthStart(ctx) } }));

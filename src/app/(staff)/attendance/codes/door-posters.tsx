@@ -51,7 +51,7 @@ function printPosters(gymName: string, posters: { kind: Kind; code: Code }[]) {
     qr.appendChild(doc.importNode(svg, true));
     const help = doc.createElement("p");
     help.className = "help";
-    help.textContent = "Open your phone camera or the FITO app (Home → Scan gym QR) and point it at this code. You need to be signed in to FITO.";
+    help.textContent = "Open your phone camera or the FITO app (Home → Scan in) and point it at this code. You need to be signed in to FITO.";
     p.append(gym, title, line, qr, help);
     doc.body.appendChild(p);
   }
