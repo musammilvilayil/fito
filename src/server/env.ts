@@ -17,6 +17,16 @@ const schema = z.object({
   APP_URL: z.string().url().default("http://localhost:3000"),
   SIGNUP_ACCESS_CODE: optionalString,
   /**
+   * Show one-tap demo logins on the sign-in page (only if the demo gym from
+   * `npm run db:seed-demo` exists). For demo sites only, never a live one.
+   */
+  SHOW_DEMO_LOGINS: z
+    .string()
+    .optional()
+    .transform((v) => v === "true" || v === "1"),
+  /** The password given to db:seed-demo (default demo1234). */
+  DEMO_PASSWORD: z.string().min(1).default("demo1234"),
+  /**
    * AI provider for workout drafts, the assistant and food-photo estimates.
    * gemini (default) | fake. "fake" is a scripted stand-in for automated tests only.
    */

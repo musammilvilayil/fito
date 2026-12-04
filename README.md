@@ -176,6 +176,12 @@ This creates **FITO Demo Gym**, marked with a "Demo data" badge in the app. It h
 Dates are relative to the day you run it, so run it again before a demo. That
 replaces the old demo gym; gyms without the demo flag are never touched.
 
+**Demo logins on screen:** with `SHOW_DEMO_LOGINS=true` (set for you by
+`npm run db:setup-local`), the sign-in page lists the demo logins below with
+one-tap sign-in, and the landing page links to them. Turn it on only for a
+demo site, never for one real gyms use. If you gave the seed another
+password, set `DEMO_PASSWORD` to match.
+
 Sign in with password `demo1234`:
 
 | Role | Login |

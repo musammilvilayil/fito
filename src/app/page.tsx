@@ -5,6 +5,7 @@ import { Logo } from "@/components/brand";
 import { ThemeScope } from "@/components/theme-scope";
 import { ArrowChip, Button } from "@/components/ui/button";
 import { getSession } from "@/server/auth/page";
+import { demoLogins } from "@/server/modules/demo/service";
 
 /** Browser chrome matches the dark app. */
 export const viewport: Viewport = { themeColor: "#050505" };
@@ -55,6 +56,7 @@ const CHAPTERS = [
 
 export default async function LandingPage() {
   const session = await getSession();
+  const demo = session ? null : await demoLogins();
   const primary = session ? { href: "/go", label: "Open your dashboard" } : { href: "/register", label: "Set up your gym" };
   return (
     <ThemeScope theme="dark" className="relative overflow-x-clip">
@@ -118,6 +120,11 @@ export default async function LandingPage() {
               </Button>
             )}
           </div>
+          {demo && (
+            <Link href="/login#demo" className="animate-rise mt-6 inline-flex items-center gap-2 border-b border-lime/40 pb-1 text-[14.5px] font-semibold text-lime transition-colors [animation-delay:240ms] hover:border-lime">
+              Try the live demo: owner, trainer, front desk or member <ArrowUpRight className="size-4" aria-hidden />
+            </Link>
+          )}
         </div>
         <div className="relative mx-auto flex w-full max-w-[1360px] items-end justify-between px-5 pb-8 text-[11px] font-semibold uppercase tracking-[0.2em] text-ink-subtle sm:px-10">
           <span>Gym software · Kerala, India</span>

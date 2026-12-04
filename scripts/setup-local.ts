@@ -44,7 +44,7 @@ async function main() {
   const codespace = process.env.CODESPACE_NAME && process.env.GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN;
   const appUrl = codespace ? `https://${process.env.CODESPACE_NAME}-3000.${process.env.GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN}` : "http://localhost:3000";
   if (!existsSync(".env.local")) {
-    const env = [`MONGODB_URI=${uri}`, `MONGODB_DB=${DATABASES[0]}`, `APP_URL=${appUrl}`, "# Add GEMINI_API_KEY=... to turn on AI features."];
+    const env = [`MONGODB_URI=${uri}`, `MONGODB_DB=${DATABASES[0]}`, `APP_URL=${appUrl}`, "# Shows the demo logins on the sign-in page (local demo only).", "SHOW_DEMO_LOGINS=true", "# Add GEMINI_API_KEY=... to turn on AI features."];
     writeFileSync(".env.local", `# Local development only. Created by npm run db:setup-local.\n${env.join("\n")}\n`);
     console.log("Wrote .env.local");
   } else {

@@ -37,6 +37,8 @@ list with comments.
 | `MONGODB_DB` | optional | Database name, default `fito`. |
 | `MONGODB_POOL_MAX` | optional | Connections per server instance, default 10. Keep it low (5 to 10) on serverless. |
 | `APP_URL` | yes | `https://app.yourgym-domain.in` with no trailing slash. Used in invite/reset links and the CSRF check; an `https` value makes the session cookie `Secure`. |
+| `SHOW_DEMO_LOGINS` | demo site only | `true` shows one-tap demo logins on the sign-in page once the demo gym exists. Never on a live site. |
+| `DEMO_PASSWORD` | demo site only | The password given to `db:seed-demo` (default `demo1234`). |
 | `SIGNUP_ACCESS_CODE` | recommended | When set, creating a gym at `/register` needs this code. Keep it set during the pilot. |
 | `GEMINI_API_KEY` | optional | Server only. Turns on AI workout drafts, the assistant and food-photo estimates (see "Turning on AI" below). |
 | `AI_PROVIDER` | optional | Leave as `gemini`. `fake` is a scripted model for automated tests only; never set it in production. |
@@ -197,8 +199,11 @@ fill it with sample data:
 MONGODB_URI="mongodb+srv://..." MONGODB_DB="fito_demo" APP_URL="https://demo.yourgym-domain.in" npm run db:seed-demo -- --confirm --password "a-long-password"
 ```
 
-Re-run it before a demo to move the dates forward. Keep demo data off the
-live site that real gyms use.
+Set `SHOW_DEMO_LOGINS=true` (and `DEMO_PASSWORD` to the same password) on
+the demo deployment so visitors see one-tap owner, trainer, front desk and
+member logins on the sign-in page. Re-run the seed before a demo to move the
+dates forward. Keep demo data and demo logins off the live site that real
+gyms use.
 
 ## Staging check before launch
 
