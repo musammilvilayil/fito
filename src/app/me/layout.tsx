@@ -7,7 +7,7 @@ import { assistantAvailability } from "@/server/modules/assistant/service";
 import { listNotifications } from "@/server/modules/notifications/service";
 
 /** Browser chrome matches the dark app. */
-export const viewport: Viewport = { themeColor: "#090b0a" };
+export const viewport: Viewport = { themeColor: "#050505" };
 
 export default async function MemberLayout({ children }: { children: React.ReactNode }) {
   const ctx = await requireMemberContext();

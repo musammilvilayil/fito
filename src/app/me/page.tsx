@@ -1,6 +1,7 @@
-import { Boxes, ChevronRight, Dumbbell, IndianRupee, Salad, ScanLine, Scale } from "lucide-react";
+import { Boxes, Dumbbell, IndianRupee, Salad, ScanLine, Scale } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { ArrowChip } from "@/components/ui/button";
 import { CrowdCard } from "@/components/member/crowd-card";
 import { WeekBars, type DayBar } from "@/components/member/week-widgets";
 import { StandingBadge } from "@/components/members/standing-badge";
@@ -70,8 +71,8 @@ export default async function MemberHomePage() {
   return (
     <div className="space-y-5">
       <div className="px-1">
-        <p className="text-[13px] text-ink-subtle">{formatDate(today)}</p>
-        <h1 className="mt-0.5 text-[26px] font-semibold tracking-tight">Hi, {firstName}</h1>
+        <p className="eyebrow">{formatDate(today)}</p>
+        <h1 className="mt-3 text-[38px] font-bold leading-[0.95] tracking-[-0.04em]">Hi, {firstName}</h1>
       </div>
 
       {/* The next useful action: today's workout. */}
@@ -82,18 +83,18 @@ export default async function MemberHomePage() {
             <img src={heroImage} alt="" className="h-36 w-full bg-white object-cover sm:h-44" />
           )}
           <div className="p-5">
-            <div className="text-[12px] font-semibold uppercase tracking-[0.08em] text-lime">{workoutLabel}</div>
-            <h2 className="mt-1 text-[21px] font-semibold leading-tight">{day.title}</h2>
+            <div className="text-[11.5px] font-semibold uppercase tracking-[0.18em] text-lime">{workoutLabel}</div>
+            <h2 className="mt-1.5 text-[26px] font-bold leading-[1.02] tracking-[-0.03em]">{day.title}</h2>
             <p className="tabular mt-1 text-[13px] text-ink-muted">
               {estimateDayMinutes(day)} min · {day.exercises.length} exercises
               {member.fitness.experienceLevel ? ` · ${LEVEL_LABELS[member.fitness.experienceLevel as ExperienceLevel] ?? ""}` : ""}
             </p>
             <Link
               href={`/me/workouts?day=${encodeURIComponent(day.key)}`}
-              className="mt-4 inline-flex h-11 items-center gap-2 rounded-full bg-lime px-5 text-[14px] font-semibold text-lime-ink transition-colors hover:bg-lime-hover"
+              className="group/btn mt-5 inline-flex h-12 items-center gap-2 rounded-full bg-lime pl-5 pr-1.5 text-[15px] font-semibold text-lime-ink transition-colors hover:bg-lime-hover"
             >
               <Dumbbell className="size-4" /> {doneToday ? "Review workout" : "Start workout"}
-              <ChevronRight className="size-4" />
+              <ArrowChip className="mr-0 size-9" />
             </Link>
           </div>
         </section>
@@ -217,8 +218,8 @@ export default async function MemberHomePage() {
 function Stat({ label, value, hint }: { label: string; value: string; hint: string }) {
   return (
     <div className="min-w-0 px-3 py-4 text-center">
-      <div className="text-[12px] text-ink-subtle">{label}</div>
-      <div className="tabular mt-1 text-[22px] font-semibold leading-none">{value}</div>
+      <div className="text-[10.5px] font-semibold uppercase tracking-[0.16em] text-ink-subtle">{label}</div>
+      <div className="tabular mt-2 font-display text-[28px] font-bold leading-none tracking-[-0.03em]">{value}</div>
       <div className="mt-1 truncate text-[11.5px] text-ink-subtle">{hint}</div>
     </div>
   );

@@ -14,11 +14,11 @@ export function PageHeader({
   eyebrow?: ReactNode;
 }) {
   return (
-    <div className="mb-6 flex flex-col gap-4 sm:mb-9 sm:flex-row sm:items-end sm:justify-between">
+    <div className="mb-7 flex flex-col gap-4 border-b border-line pb-6 sm:mb-9 sm:flex-row sm:items-end sm:justify-between sm:pb-7">
       <div className="min-w-0">
-        {eyebrow && <div className="mb-1.5 text-[12px] font-medium uppercase tracking-[0.12em] text-lime">{eyebrow}</div>}
-        <h1 className="text-[26px] font-semibold leading-tight tracking-[-0.025em] text-ink sm:text-[32px]">{title}</h1>
-        {description && <p className="mt-1.5 max-w-2xl text-[14.5px] text-ink-muted">{description}</p>}
+        {eyebrow && <div className="eyebrow mb-3">{eyebrow}</div>}
+        <h1 className="text-[30px] font-bold leading-[1.02] tracking-[-0.035em] text-ink sm:text-[40px]">{title}</h1>
+        {description && <p className="mt-2.5 max-w-2xl text-[15px] leading-relaxed text-ink-muted">{description}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>
@@ -43,7 +43,7 @@ export function StatCard({
   return (
     <div className={cn("surface relative min-w-0 overflow-hidden rounded-[var(--radius-card)] border p-4 sm:p-5", className)}>
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[12.5px] font-medium text-ink-muted">{label}</span>
+        <span className="text-[11.5px] font-semibold uppercase tracking-[0.14em] text-ink-muted">{label}</span>
         {Icon && (
           <span
             className={cn(
@@ -59,7 +59,7 @@ export function StatCard({
           </span>
         )}
       </div>
-      <div className="tabular mt-3 text-[28px] font-semibold leading-none tracking-[-0.02em] text-ink sm:text-[32px]">{value}</div>
+      <div className="tabular mt-4 font-display text-[30px] font-bold leading-none tracking-[-0.03em] text-ink sm:text-[36px]">{value}</div>
       {hint && <div className="mt-2 truncate text-[12px] text-ink-subtle">{hint}</div>}
     </div>
   );

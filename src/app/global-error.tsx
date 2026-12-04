@@ -4,7 +4,7 @@
 export default function GlobalError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
   return (
     <html lang="en">
-      <body style={{ margin: 0, minHeight: "100dvh", display: "grid", placeItems: "center", background: "#090b0a", color: "#f5f7f4", fontFamily: "system-ui, sans-serif" }}>
+      <body style={{ margin: 0, minHeight: "100dvh", display: "grid", placeItems: "center", background: "#050505", color: "#f5f7f4", fontFamily: "system-ui, sans-serif" }}>
         <main style={{ maxWidth: 380, padding: 24, textAlign: "center" }}>
           <h1 style={{ fontSize: 20, margin: "0 0 8px" }}>FITO couldn&apos;t load</h1>
           <p style={{ color: "#a3aaa3", fontSize: 14, lineHeight: 1.5, margin: "0 0 20px" }}>

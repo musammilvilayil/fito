@@ -25,27 +25,38 @@ Starting tokens; validate WCAG contrast before release.
 
 Semantic tokens: success, warning, error and info. Do not use lime for long paragraphs or low-contrast text; reserve it for meaningful actions and state.
 
-### Implemented (v1.1)
+### Implemented (v1.2): studio language
+v1.2 brings FITO in line with the studio's earlier work (GrowXpace, Vilayil Gardens, Poonkavanam, Mama Coco): warm paper instead of grey on light, true black on dark, a bold condensed display face, uppercase tracked eyebrows with a short rule, pill buttons with a round arrow chip, hairline dividers and generous space. FITO keeps its own lime accent.
+
 Tokens live in `src/app/globals.css` and are exposed as Tailwind colours (`bg-surface`, `text-ink-muted`, `border-line`, `bg-lime`...). Components only use tokens, so one component set serves both themes.
 
 | Token | Light (admin) | Dark (member/trainer) |
 |---|---|---|
-| canvas | #F5F6F3 | #090B0A |
-| surface / panel | #FFFFFF | #141715 |
-| raised | #EEF0EC | #1D211E |
-| line / line-strong | #E3E6E0 / #CDD2CB | #292F2A / #3A413B |
-| ink / ink-muted / ink-subtle | #111512 / #4B534D / #626A63 | #F5F7F4 / #A3AAA3 / #8F968F |
-| lime (accent) / lime-ink (text on accent) | #4A7A10 / #FFFFFF | #B8F34A / #0B0F0C |
-| success / warning / danger / info | #17753F / #9A5200 / #B42E24 / #2152C4 | #5FD38D / #F2B84B / #FF8070 / #86A9FF |
+| canvas | #F4F3EF (paper) | #050505 |
+| surface / panel | #FFFFFF | #111111 / #141414 |
+| raised / sunken | #EEEDE8 / #E9E8E3 | #1C1C1C / #1A1A1A |
+| line / line-strong | #E3E1DB / #CBC8C0 | #232323 / #363636 |
+| ink / ink-muted / ink-subtle | #0A0A0A / #4A4A52 / #5F5F67 | #F5F5F2 / #A1A1AA / #8B8B94 |
+| lime (accent) / lime-ink (text on accent) | #436F0E / #FFFFFF | #B8F34A / #050505 |
+| success / warning / danger / info | #17753F / #955000 / #B42E24 / #2152C4 | #5FD38D / #F1C94B / #FF8070 / #86A9FF |
 
-On light the accent is a deeper lime so it can be text and carry white labels; every text pair above is at least 4.5:1 (checked when the tokens were set).
+Every text pair above is at least 4.5:1 on every surface of its theme (computed when the tokens were set).
+
+Type: **Archivo** (variable, set slightly condensed) for headings, page titles and big numbers, with tight tracking (-0.035em to -0.045em); **Inter Tight** for body and UI. Both are self-hosted from npm (`@fontsource-variable/*`), including the rupee sign.
+
+Patterns:
+- `eyebrow` utility: 11.5px uppercase, 0.18em tracking, lime, with a 28px rule before it. Used above page titles, hero headings and section numbers ("01 · For gym owners").
+- Page header: eyebrow, display title (30/40px bold), description, then a hairline rule.
+- Stat cards: uppercase tracked label, display-face number.
+- Buttons are pills. The screen's main call to action carries an `ArrowChip` (a round chip with an up-right arrow that turns on hover), as on GrowXpace.
+- Landing and sign-in use an editorial layout: a faint square grid (`grid-lines`), a single soft accent glow behind the hero, a lime marquee of capabilities, numbered chapters with hairline lists, and a split sign-in screen.
 
 Theme assignment: members, trainers, sign-in and the landing page are dark; owners, managers, front desk, the business workspace and the platform console are light (`themeForRole` in `src/shared/theme.ts`, applied by `ThemeScope`, which also syncs the html element so dialogs and menus in portals match). Surfaces are solid with a hairline border (`surface`, `surface-float` utilities); no glass, blur or decorative gradients. Charts read the same CSS variables, so they follow the theme.
 
 States: every workspace has loading and error boundaries (`RouteError` also detects being offline), there is a themed 404 and a last-resort global error page, and every shell shows an offline notice while the device has no connection.
 
 ## 3. Typography and spacing
-- Inter or equivalent legible sans-serif.
+- Archivo for display, Inter Tight for text (see v1.2 above).
 - Consistent scale for display, page title, section title, body, label and caption.
 - Tabular numerals for money, counts, timers and measurements.
 - 4-point spacing base: 4, 8, 12, 16, 24, 32, 40, 48.

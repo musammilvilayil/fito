@@ -1,161 +1,218 @@
 import type { Viewport } from "next";
-import {
-  ArrowRight,
-  BarChart3,
-  CalendarClock,
-  CreditCard,
-  Dumbbell,
-  QrCode,
-  ShieldCheck,
-  Smartphone,
-  Sparkles,
-} from "lucide-react";
+import { ArrowUpRight } from "lucide-react";
 import Link from "next/link";
 import { Logo } from "@/components/brand";
 import { ThemeScope } from "@/components/theme-scope";
-import { Button } from "@/components/ui/button";
+import { ArrowChip, Button } from "@/components/ui/button";
 import { getSession } from "@/server/auth/page";
 
 /** Browser chrome matches the dark app. */
-export const viewport: Viewport = { themeColor: "#090b0a" };
+export const viewport: Viewport = { themeColor: "#050505" };
 
-const FEATURES = [
+const MARQUEE = [
+  "Memberships",
+  "UPI & cash receipts",
+  "QR check-in",
+  "Live gym crowd",
+  "Equipment queues",
+  "Trainer-approved AI plans",
+  "Nutrition & food photos",
+  "Workout partners",
+  "Gym transfers",
+  "Verified wellness partners",
+];
+
+const CHAPTERS = [
   {
-    icon: CalendarClock,
-    title: "Memberships that renew themselves on time",
-    body: "Monthly to annual plans, admission fees, discounts and freezes. FITO tracks every expiry and shows who to call this week.",
+    id: "owners",
+    label: "For gym owners",
+    title: "Every rupee, renewal and visit in one place.",
+    body: "Sell and renew memberships, record cash, UPI and card payments with numbered receipts, and see who to call this week before they lapse.",
+    points: ["Plans, admission fees, discounts and freezes", "Dues, refunds and numbered PDF receipts", "Staff roles with a permission for every action", "Reports without spreadsheets"],
   },
   {
-    icon: CreditCard,
-    title: "Every rupee recorded",
-    body: "Cash, UPI and card payments with numbered receipts, outstanding dues and daily collection reports.",
+    id: "trainers",
+    label: "For trainers",
+    title: "AI drafts the plan. You make the call.",
+    body: "FITO drafts workouts from a member's goal, level, equipment and limitations. Nothing reaches the member until a trainer reviews and approves it.",
+    points: ["Health screening and medical clearance", "820+ exercises plus your gym's own", "Safety checks on every edit", "Nutrition targets and a member's food log"],
   },
   {
-    icon: QrCode,
-    title: "QR check-in in two seconds",
-    body: "Each member gets a personal QR code. Scan it at the desk, and FITO blocks expired memberships and double check-ins.",
+    id: "members",
+    label: "For members",
+    title: "An app they'll actually open.",
+    body: "Today's workout, check-in QR, how busy the gym is right now, a queue for the squat rack, and meals logged from a photo.",
+    points: ["Workout logging and progress", "Live crowd and equipment queues", "Workout partners with chosen sharing", "Move gyms with a proper transfer"],
   },
   {
-    icon: Sparkles,
-    title: "AI workouts, trainer-approved",
-    body: "AI drafts a plan from the member's goal, level and limitations. Nothing reaches the member until a trainer approves it.",
-  },
-  {
-    icon: Smartphone,
-    title: "A member app they'll actually open",
-    body: "Members see their plan, today's workout, attendance streak, payments and progress, all on their phone.",
-  },
-  {
-    icon: BarChart3,
-    title: "Numbers that run the business",
-    body: "Active members, renewals, revenue and attendance trends without spreadsheets.",
+    id: "partners",
+    label: "For partners",
+    title: "Nutritionists, physios and coaches, verified.",
+    body: "Local wellness businesses list their services. FITO verifies each one before members can find them, and health notes are only shared with consent.",
+    points: ["Verification by the FITO team", "Enquiries with the details a member chooses", "Replies and reviews in one inbox", "No commission: members pay providers directly"],
   },
 ];
 
 export default async function LandingPage() {
   const session = await getSession();
+  const primary = session ? { href: "/go", label: "Open your dashboard" } : { href: "/register", label: "Set up your gym" };
   return (
-    <ThemeScope theme="dark" className="relative overflow-x-hidden">
-      <header className="relative mx-auto flex max-w-6xl items-center justify-between px-5 py-5 sm:px-8">
+    <ThemeScope theme="dark" className="relative overflow-x-clip">
+      {/* Header */}
+      <header className="relative z-20 mx-auto flex h-[72px] max-w-[1360px] items-center justify-between gap-4 px-5 sm:px-10">
         <Logo />
-        <nav className="flex items-center gap-2">
-          {session ? (
-            <Button asChild size="sm">
-              <Link href="/go">Open FITO</Link>
-            </Button>
-          ) : (
-            <>
-              <Button asChild variant="ghost" size="sm">
-                <Link href="/login">Sign in</Link>
-              </Button>
-              <Button asChild size="sm" className="hidden sm:inline-flex">
-                <Link href="/register">Set up your gym</Link>
-              </Button>
-            </>
-          )}
+        <nav aria-label="Sections" className="hidden items-center gap-7 text-[14px] font-medium text-ink-muted lg:flex">
+          {CHAPTERS.map((c) => (
+            <a key={c.id} href={`#${c.id}`} className="transition-colors hover:text-ink">
+              {c.label.replace("For ", "").replace(/^./, (x) => x.toUpperCase())}
+            </a>
+          ))}
         </nav>
+        <div className="flex items-center gap-1.5">
+          {!session && (
+            <Button asChild variant="ghost" size="sm">
+              <Link href="/login">Sign in</Link>
+            </Button>
+          )}
+          <Button asChild size="md" className="hidden pr-1.5 sm:inline-flex">
+            <Link href={primary.href}>
+              {session ? "Open FITO" : "Get started"}
+              <ArrowChip className="-mr-0 size-7" />
+            </Link>
+          </Button>
+        </div>
       </header>
 
-      <section className="relative mx-auto max-w-6xl px-5 pb-16 pt-12 sm:px-8 sm:pt-20 lg:pb-24">
-        <div className="relative max-w-3xl animate-rise">
-          <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-line bg-surface px-3 py-1 text-[12.5px] text-ink-muted">
-            <span className="size-1.5 rounded-full bg-lime" aria-hidden /> Built
-            for independent gyms in Kerala
+      {/* Hero */}
+      <section className="relative -mt-[72px] flex min-h-[min(100dvh,920px)] flex-col justify-center pt-[72px]">
+        <div aria-hidden className="grid-lines absolute inset-0 opacity-60 [mask-image:radial-gradient(ellipse_at_50%_30%,black_10%,transparent_70%)]" />
+        <div aria-hidden className="absolute left-1/2 top-0 h-[420px] w-[720px] -translate-x-1/2 rounded-full bg-lime/[0.07] blur-[120px]" />
+        <div className="relative mx-auto w-full max-w-[1360px] px-5 py-16 text-center sm:px-10">
+          <div className="animate-rise inline-flex items-center gap-2.5 rounded-full border border-line-strong bg-surface/60 px-4 py-1.5 text-[11.5px] font-semibold uppercase tracking-[0.16em] text-ink-muted">
+            <span className="grid size-3.5 place-items-center rounded-full border border-lime" aria-hidden>
+              <span className="size-1.5 rounded-full bg-lime" />
+            </span>
+            The fitness ecosystem for independent gyms
           </div>
-          <h1 className="text-[40px] font-semibold leading-[1.05] tracking-[-0.03em] sm:text-[60px]">
-            Run your gym.
-            <br />
-            <span className="text-lime">Coach every member.</span>
+          <h1 className="animate-rise mx-auto mt-7 max-w-[15ch] text-[clamp(44px,9vw,116px)] font-bold leading-[0.92] tracking-[-0.045em] [animation-delay:60ms]">
+            Run your gym. <span className="text-lime">Coach every member.</span>
           </h1>
-          <p className="mt-6 max-w-xl text-[17px] leading-relaxed text-ink-muted">
-            FITO brings memberships, payments, QR attendance and
-            trainer-approved AI workouts into one place for gym owners, trainers
+          <p className="animate-rise mx-auto mt-7 max-w-[560px] text-[16.5px] leading-relaxed text-ink-muted [animation-delay:120ms] sm:text-[18px]">
+            Memberships, payments, QR attendance, live crowd and equipment, trainer-approved AI workouts and nutrition, for owners, trainers
             and members.
           </p>
-          <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-            <Button asChild size="lg">
-              <Link href={session ? "/go" : "/register"}>
-                {session ? "Open your dashboard" : "Set up your gym"}{" "}
-                <ArrowRight />
+          <p className="animate-rise mt-3 text-[15px] font-medium text-ink [animation-delay:160ms]">One app for the whole gym. Nothing your trainers haven&apos;t approved.</p>
+          <div className="animate-rise mt-10 flex flex-col items-center justify-center gap-3 [animation-delay:200ms] sm:flex-row">
+            <Button asChild size="xl" className="w-full pr-2.5 sm:w-auto">
+              <Link href={primary.href}>
+                {primary.label}
+                <ArrowChip className="mr-0 size-10" />
               </Link>
             </Button>
             {!session && (
-              <Button asChild size="lg" variant="secondary">
-                <Link href="/signup">Join your gym as a member</Link>
+              <Button asChild size="xl" variant="outline" className="w-full pr-2.5 sm:w-auto">
+                <Link href="/signup">
+                  Join your gym as a member
+                  <ArrowChip className="mr-0 size-10" />
+                </Link>
               </Button>
             )}
           </div>
         </div>
+        <div className="relative mx-auto flex w-full max-w-[1360px] items-end justify-between px-5 pb-8 text-[11px] font-semibold uppercase tracking-[0.2em] text-ink-subtle sm:px-10">
+          <span>Gym software · Kerala, India</span>
+          <a href="#owners" className="hidden flex-col items-center gap-3 hover:text-ink sm:flex">
+            <span className="h-10 w-px bg-line-strong" aria-hidden />
+            Scroll
+          </a>
+          <span className="hidden sm:inline">Works on any phone</span>
+        </div>
       </section>
 
-      <section className="border-y border-line bg-surface/40">
-        <div className="mx-auto grid grid-cols-1 max-w-6xl gap-px bg-line sm:grid-cols-2 lg:grid-cols-3">
-          {FEATURES.map((f) => (
-            <div key={f.title} className="bg-canvas px-6 py-8 sm:px-8">
-              <f.icon className="size-5 text-lime" aria-hidden />
-              <h2 className="mt-4 text-[16px] font-semibold tracking-tight">
-                {f.title}
-              </h2>
-              <p className="mt-2 text-[14px] leading-relaxed text-ink-muted">
-                {f.body}
-              </p>
-            </div>
+      {/* Marquee */}
+      <div className="relative overflow-hidden border-y border-line bg-lime py-4 text-lime-ink" aria-label="What FITO covers">
+        <div className="animate-marquee flex w-max gap-10 whitespace-nowrap motion-reduce:animate-none">
+          {[...MARQUEE, ...MARQUEE].map((m, i) => (
+            <span key={i} className="flex items-center gap-10 font-display text-[22px] font-bold uppercase tracking-[-0.01em] sm:text-[28px]" aria-hidden={i >= MARQUEE.length}>
+              {m}
+              <span className="size-2.5 rounded-full bg-lime-ink" aria-hidden />
+            </span>
           ))}
         </div>
+      </div>
+
+      {/* Chapters */}
+      <div className="mx-auto max-w-[1360px] px-5 sm:px-10">
+        {CHAPTERS.map((c, i) => (
+          <section key={c.id} id={c.id} className="grid scroll-mt-6 grid-cols-1 gap-8 border-b border-line py-16 sm:py-24 lg:grid-cols-12 lg:gap-12">
+            <div className="lg:col-span-5">
+              <div className="eyebrow">
+                {String(i + 1).padStart(2, "0")} · {c.label}
+              </div>
+              <h2 className="mt-5 text-[clamp(32px,4.6vw,56px)] font-bold leading-[0.98] tracking-[-0.04em]">{c.title}</h2>
+            </div>
+            <div className="lg:col-span-6 lg:col-start-7 lg:pt-10">
+              <p className="text-[16.5px] leading-[1.75] text-ink-muted sm:text-[17px]">{c.body}</p>
+              <ul className="mt-8 border-t border-line">
+                {c.points.map((p) => (
+                  <li key={p} className="group flex items-center justify-between gap-4 border-b border-line py-4 text-[15.5px] font-medium">
+                    {p}
+                    <ArrowUpRight className="size-4 shrink-0 text-ink-subtle transition-colors group-hover:text-lime" aria-hidden />
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </section>
+        ))}
+      </div>
+
+      {/* Principles */}
+      <section className="mx-auto grid max-w-[1360px] grid-cols-1 gap-px px-5 py-16 sm:px-10 sm:py-24 lg:grid-cols-2">
+        {[
+          ["Technology that supports trainers, not replaces them.", "AI drafts plans only from your exercise library, checks them against safety rules and the member's limitations, then hands them to a trainer. Every plan has a version history and a named approver."],
+          ["Each gym's data stays with that gym.", "Every query runs inside the gym it belongs to, so one gym can never see another gym's members, payments or workouts. Moving gyms is a transfer the member consents to."],
+        ].map(([t, b]) => (
+          <div key={t} className="py-6 lg:pr-16">
+            <span className="block h-px w-12 bg-lime" aria-hidden />
+            <h2 className="mt-6 text-[clamp(26px,3vw,36px)] font-bold leading-[1.05] tracking-[-0.035em]">{t}</h2>
+            <p className="mt-4 max-w-xl leading-[1.75] text-ink-muted">{b}</p>
+          </div>
+        ))}
       </section>
 
-      <section className="mx-auto grid grid-cols-1 max-w-6xl gap-10 px-5 py-16 sm:px-8 lg:grid-cols-2 lg:py-24">
-        <div>
-          <Dumbbell className="size-6 text-lime" aria-hidden />
-          <h2 className="mt-4 text-[28px] font-semibold tracking-tight">
-            Technology that supports trainers, not replaces them
-          </h2>
-          <p className="mt-4 leading-relaxed text-ink-muted">
-            AI only drafts plans from your own exercise library, checks them
-            against safety rules and the member&apos;s reported limitations,
-            then hands them to a trainer. Every plan has a version history and a
-            named approver.
-          </p>
-        </div>
-        <div>
-          <ShieldCheck className="size-6 text-lime" aria-hidden />
-          <h2 className="mt-4 text-[28px] font-semibold tracking-tight">
-            Each gym&apos;s data stays with that gym
-          </h2>
-          <p className="mt-4 leading-relaxed text-ink-muted">
-            FITO is built for many gyms on one platform. Isolation is enforced
-            by the database itself, so one gym can never see another gym&apos;s
-            members, payments or workouts.
-          </p>
+      {/* Closing call to action */}
+      <section className="mx-auto max-w-[1360px] px-5 pb-16 sm:px-10 sm:pb-24">
+        <div className="relative overflow-hidden rounded-[var(--radius-card)] border border-line bg-surface px-6 py-14 sm:px-14 sm:py-20">
+          <div aria-hidden className="grid-lines absolute inset-0 opacity-40 [mask-image:linear-gradient(to_left,black,transparent_70%)]" />
+          <div className="relative max-w-3xl">
+            <div className="eyebrow">Start this week</div>
+            <h2 className="mt-5 text-[clamp(34px,5.4vw,72px)] font-bold leading-[0.95] tracking-[-0.045em]">
+              Your gym has potential. <span className="text-lime">Let&apos;s put it on FITO.</span>
+            </h2>
+            <div className="mt-9 flex flex-col gap-3 sm:flex-row">
+              <Button asChild size="xl" className="pr-2.5">
+                <Link href={primary.href}>
+                  {primary.label}
+                  <ArrowChip className="mr-0 size-10" />
+                </Link>
+              </Button>
+              {!session && (
+                <Button asChild size="xl" variant="ghost">
+                  <Link href="/login">I already have an account</Link>
+                </Button>
+              )}
+            </div>
+          </div>
         </div>
       </section>
 
       <footer className="border-t border-line">
-        <div className="mx-auto flex max-w-6xl flex-col gap-3 px-5 py-8 text-[13px] text-ink-subtle sm:flex-row sm:items-center sm:justify-between sm:px-8">
-          <span>© {new Date().getFullYear()} FITO</span>
-          <span>
-            AI suggestions are not medical advice. Trainers approve every plan.
-          </span>
+        <div className="mx-auto flex max-w-[1360px] flex-col gap-6 px-5 py-10 sm:flex-row sm:items-end sm:justify-between sm:px-10">
+          <div>
+            <Logo />
+            <p className="mt-3 max-w-sm text-[13.5px] leading-relaxed text-ink-subtle">AI suggestions are not medical advice. Trainers approve every plan.</p>
+          </div>
+          <div className="text-[11px] font-semibold uppercase tracking-[0.2em] text-ink-subtle">© {new Date().getFullYear()} FITO</div>
         </div>
       </footer>
     </ThemeScope>

@@ -8,7 +8,7 @@ import { getWorkspaces, requireStaffContext } from "@/server/auth/page";
 /** Trainers use the dark app; the browser chrome follows. */
 export async function generateViewport(): Promise<Viewport> {
   const ctx = await requireStaffContext();
-  return { themeColor: themeForRole(ctx.role) === "dark" ? "#090b0a" : "#f5f6f3" };
+  return { themeColor: themeForRole(ctx.role) === "dark" ? "#050505" : "#f4f3ef" };
 }
 
 export default async function StaffLayout({ children }: { children: React.ReactNode }) {
