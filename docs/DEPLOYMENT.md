@@ -50,6 +50,11 @@ list with comments.
 | `FOOD_ESTIMATES_DAILY_LIMIT` | optional | Food-photo estimates per member per day (default 15). There's also a backstop of 2,000 per gym per month. |
 | `EXERCISE_MEDIA_BASE_URL` | optional | Exercise images. Defaults to the public-domain free-exercise-db on GitHub; point it at your own storage/CDN for production. |
 | `LOG_LEVEL` | optional | `info` in production. |
+| `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` | for online payments | Keys of **FITO's** Razorpay account (Route enabled). Server only. See "Online payments" below. |
+| `RAZORPAY_WEBHOOK_SECRET` | for online payments | The secret you type when creating the Razorpay webhook. |
+| `PAYMENTS_PROVIDER` | optional | Leave unset: online payments turn on when the Razorpay keys are present. `off` forces them off. `fake` is for automated tests only; never in production. |
+| `PLATFORM_FEE_PERCENT` | optional | FITO's cut of each online payment, default `5` (Razorpay's own fee is paid out of it). |
+| `SETTLEMENT_DAY` | optional | Day of the month gyms are paid for the previous month's online payments, default `5`. |
 
 ## Step 1: Create the Atlas cluster
 
@@ -119,6 +124,30 @@ The MongoDB client is created once per server instance and reused across
 requests (`src/server/db/mongo.ts`), so warm functions don't open new
 connections. `MONGODB_POOL_MAX` caps connections per instance.
 
+### Option C: Netlify (what fito-gym.netlify.app runs on)
+
+`netlify.toml` has the build settings (Netlify's Next.js runtime is
+picked up automatically).
+
+1. In Netlify: **Add new site → Import an existing project → GitHub →
+   fito**, branch `main`. Or deploy from your computer with the Netlify CLI:
+   `netlify link`, then `netlify deploy --prod`.
+2. **Site configuration → Environment variables:** add `MONGODB_URI`
+   (secret) and the others above. `APP_URL` must be the site's own address
+   (for example `https://fito-gym.netlify.app`).
+3. Redeploy after changing variables (**Deploys → Trigger deploy**):
+   functions only see variables from their deploy.
+4. Atlas *Network Access*: Netlify functions have no fixed IP addresses, so
+   allow `0.0.0.0/0` and rely on the strong database password.
+
+Know the limits (check Netlify's current docs): functions run in one region
+(US East unless your plan lets you change it), so pages are a little slower
+from India with a Mumbai database; and a function stops after a short time
+limit (10 seconds by default, longer only on some plans). Long AI workout
+drafts and long assistant answers can hit that limit and fail; trainers can
+still start from a template. If you rely on AI drafts, Vercel in Mumbai (option A) or your own server
+avoids both limits.
+
 ### Option B: Your own Linux server
 
 1. Install Node.js 22.
@@ -137,6 +166,55 @@ npm ci && npm run build
    Access*.
 4. Put Caddy or nginx in front for HTTPS. Caddy gets certificates
    automatically once DNS points at the server.
+
+## Online payments (Razorpay Route)
+
+Members can pay dues and renew in the app. The money model:
+
+* **FITO's Razorpay account collects** each payment (UPI, card, net
+  banking). Every order carries a **Route transfer** of the gym's share
+  (95% with the default 5% fee) to the **gym's linked account**, marked
+  *on hold until* the gym's settlement day (the 5th of the next month by
+  default). Razorpay releases it to the gym's bank on that day. FITO itself
+  never holds gym money, which an aggregator licence would require.
+* FITO keeps the rest (5%). Razorpay's own fee (about 2%) is charged to
+  FITO's account from that, so FITO's margin is roughly 3%. Check your
+  Razorpay pricing, and GST on fees, with your accountant.
+* A payment is recorded only after FITO checks the checkout signature
+  **and** asks Razorpay that the payment is captured for that order and
+  amount. The webhook completes payments whose browser was closed. A
+  payment is never recorded twice.
+
+Set up once:
+
+1. Razorpay account for FITO (business KYC done), then ask Razorpay to
+   **enable Route**.
+2. **Settings → API Keys:** generate keys (test mode first). Put them in
+   `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET`.
+3. **Settings → Webhooks → Add:** URL `https://<APP_URL>/api/v1/payments/webhook`,
+   a secret (put it in `RAZORPAY_WEBHOOK_SECRET`), events `order.paid`,
+   `payment.captured` and `payment.failed`.
+4. Redeploy.
+
+For each gym:
+
+1. The owner opens **Payments → Online payments → Request online payments**.
+2. In the Razorpay dashboard, **Route → Linked accounts → Create**: the gym's
+   legal name, PAN, bank account and KYC documents. Wait until it's
+   *Activated*.
+3. In FITO's **Platform console → Gym payouts**, paste the linked account
+   id (`acc_…`) for that gym and press **Activate**. FITO checks the account
+   with Razorpay first.
+4. Members now see **Pay online** on their home screen. Owners see each
+   month's settlement on **Payments → Online payments**.
+
+Refunds of online payments go through FITO: refund the payment in the
+Razorpay dashboard with *reverse transfer* so the amount comes back out of
+the gym's held share. The gym's in-app refund button refuses online
+payments for this reason.
+
+Test it in Razorpay **test mode** end to end (one dues payment, one
+renewal, one failed card) before switching to live keys.
 
 ## Turning on AI (Gemini)
 

@@ -148,6 +148,24 @@ or a scripted AI model, this file says so.
   origin checks, database-backed rate limits, security headers and an
   audit log.
 
+### Online payments and adding members by QR
+
+* **Add by QR:** a person with a FITO account and no gym shows **Add me to a
+  gym** (a QR that changes every 10 minutes and works once). The desk scans
+  or types it at **Members → Add by QR**, checks who it is, and links their
+  existing register entry (membership and history stay) or adds them as a
+  new member. Their phone moves to the member app on its own.
+* **Pay online (Razorpay Route):** members pay dues or renew from **Pay
+  online**. FITO keeps 5% (Razorpay's fee included); the gym's 95% is held
+  in Razorpay and released to the gym's bank on the 5th of the next month.
+  Owners request it and see monthly settlements in **Payments → Online
+  payments**; FITO platform admins link each gym's Razorpay account in
+  **Platform console → Gym payouts**. Payments are recorded only after the
+  signature and the payment are verified with Razorpay; the webhook finishes
+  closed-browser payments; nothing is recorded twice. See `DEPLOYMENT.md`.
+* **Setup checklist** on the owner's dashboard: profile, plans, equipment,
+  members, members on the app, staff, online payments.
+
 ## Verified, with limits (please read)
 
 | Area | What was verified | What was not |
@@ -155,11 +173,13 @@ or a scripted AI model, this file says so.
 | **MongoDB** | All integration and browser tests run against MongoDB 8 as a local single-node replica set, including transactions and indexes (`npm run db:migrate` creates them). | **Not yet run against MongoDB Atlas** from this environment (no Atlas credentials here). Atlas is a standard replica set and uses the same driver; do the staging check in `DEPLOYMENT.md` before launch. |
 | **Gemini** | The provider is implemented with the official `@google/genai` SDK: structured JSON output validated with Zod, streaming chat with tool calls, image input for food photos, usage and cost logging. All flows run end to end in tests with a scripted stand-in model. | **No live Gemini call has been made**: no `GEMINI_API_KEY` is available in this environment. Add the key, then use **Settings → AI → Test connection**, generate one draft, ask the assistant one question and estimate one food photo on staging. |
 
+| **Razorpay** | The Razorpay Route client follows Razorpay's documented Orders, Payments, Transfers and Accounts APIs and its signature rules. Every flow (order, checkout, signature, verification, webhook, renewal, failure, duplicate webhook, cross-member attempts) is tested end to end with a scripted gateway. | **No real Razorpay call has been made**: no Razorpay keys are available here. Before live keys, run test mode end to end as described in `DEPLOYMENT.md` → Online payments. |
+| **Netlify** | Deployed to https://fito-gym.netlify.app with Netlify's Next.js runtime; the server and API respond. | Needs `MONGODB_URI` (and the steps in `DEPLOYMENT.md`) before pages work. Netlify function time limits can cut long AI drafts short. |
+
 ## Integrations not connected (clean boundaries in place)
 
 | Integration | Today | What it needs |
 |---|---|---|
-| **Online payments** | Staff record payments by hand. `src/server/modules/payments/gateway.ts` defines the boundary. | A gateway account (the gym as merchant), keys and a webhook route. Split settlements are not assumed. |
 | **SMS / WhatsApp Business / email** | In-app notifications; staff send WhatsApp click-to-chat links. `notifications/service.ts` is the one place to add channels. | A provider account and the owner's choice of channel. |
 | **Automatic reminders** | Renewal lists on the dashboard. | A daily job once a delivery channel exists. |
 | **Exercise media hosting** | Images load from the public free-exercise-db repository. | Copy to your own storage/CDN (`EXERCISE_MEDIA_BASE_URL`). |

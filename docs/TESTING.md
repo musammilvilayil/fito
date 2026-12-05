@@ -1,9 +1,10 @@
 # Testing report
 
-_Last full run: 4 December 2026, on branch
+_Last full run: 5 December 2026, on branch
 `claude/fito-complete-audit-implementation-rtreaj` (MongoDB, Gemini behind
 the provider boundary, gym transfers, shared devices, workout partners,
-business partners, smart gym, nutrition and the Adaptive Premium design)._
+business partners, smart gym, nutrition, adding members by QR, Razorpay
+Route online payments and the Adaptive Premium design)._
 
 ## Results
 
@@ -11,8 +12,8 @@ business partners, smart gym, nutrition and the Adaptive Premium design)._
 |---|---|---|
 | TypeScript (strict) | `npm run typecheck` | No errors |
 | Lint | `npm run lint` | No errors or warnings |
-| Unit + integration (MongoDB 8 replica set) | `npm test` | **142 passed**, 1 skipped (21 files) |
-| End-to-end, desktop + Pixel 7 | `npm run test:e2e` | **41 passed**, 3 skipped (22 scenarios × 2 devices) |
+| Unit + integration (MongoDB 8 replica set) | `npm test` | **150 passed**, 1 skipped (23 files) |
+| End-to-end, desktop + Pixel 7 | `npm run test:e2e` | **43 passed**, 3 skipped (23 scenarios × 2 devices) |
 | Production build | `npm run build` | Compiles with no warnings |
 | Production dependencies | `npm audit --omit=dev` | 0 known vulnerabilities |
 | All dependencies | `npm audit` | 0 known vulnerabilities (after `npm audit fix` updated lint tooling) |
@@ -39,7 +40,8 @@ The skips are intentional:
   (`npm run build && npm start`) in Chromium as a 1440px desktop and as a
   **Pixel 7** phone. Each scenario registers its own gym, so runs don't
   share data. The server runs with `AI_PROVIDER=fake`, a scripted stand-in
-  model, so AI tests make no API calls. If you start the server yourself for
+  model, so AI tests make no API calls, and `PAYMENTS_PROVIDER=fake`, a
+  scripted Razorpay stand-in that signs and verifies the same way. If you start the server yourself for
   e2e, start it the same way.
 
 Run them locally (MongoDB running as a replica set, see the README):
@@ -85,6 +87,8 @@ npm run build && npm run test:e2e -- --trace off
 | Member app: home, QR, dues, workout logging, progress, receipts | `member-portal` | 07 |
 | AI assistant: role-based tools (including the member's nutrition), tool loop and streaming, refusing tools outside the role, invalid input, confirm-before-save, privacy from the owner, refusals, provider failures, monthly limits, usage logging | `assistant` | 09 |
 | Security through the HTTP API: no session, CSRF, member vs staff, member vs member, trainer scope, cross-gym and `X-Gym-Id`, Bearer tokens and logout, injection and XSS input, login throttling, headers and cookies | `tenancy`, `auth` | 08 |
+| **Add by QR**: single-use, 10-minute account code; staff link an existing register entry or add a new member; expired, unknown and other-gym codes refused; members of another gym pointed to a transfer | `account-link` | 14 |
+| **Online payments (Razorpay Route)**: 5% fee split and settlement date, off until the owner asks and FITO links an account (platform admins only), forged signatures refused, payment recorded once (checkout + webhook), renewal creates the membership only after payment, failed payments, no paying against another member's order, online refunds go through FITO, owner and platform settlement views | `online-payments` | 14 |
 | Demo seed | `demo-seed` | (none) |
 | Layout: no page scrolls sideways on desktop or phone, with long real-world names | (none) | 06, plus checks in most specs |
 
@@ -120,6 +124,8 @@ npm run build && npm run test:e2e -- --trace off
 | Gap | Why | What to do |
 |---|---|---|
 | **MongoDB Atlas** | No Atlas credentials in this environment. Everything ran against MongoDB 8 as a local replica set, which uses the same driver, transactions and indexes. | Do the staging check in `DEPLOYMENT.md` on your Atlas cluster. |
+| **A real Razorpay payment** | No Razorpay keys here. The gateway client follows Razorpay's documented APIs and signature rules and every flow is tested with a scripted gateway. | Razorpay test mode end to end (`DEPLOYMENT.md` → Online payments) before live keys. |
+| **The Netlify site with a database** | The site is deployed and its server answers, but no `MONGODB_URI` is set yet. | Add `MONGODB_URI`, redeploy, then do the smoke test in `DEPLOYMENT.md`. |
 | **A live Gemini call** (workout drafts, assistant, food photos) | No `GEMINI_API_KEY` was available here. All three are tested with a scripted model, including invalid, refused and failing responses. | Set `GEMINI_API_KEY` on staging. Run **Settings → AI → Test connection**, then one AI draft, a few assistant questions as a member and as the owner, and one food photo. |
 | Real phones and iOS Safari | Only Chromium device emulation is installed here. | Try check-in scanning, the printed posters, food photos and the member app on one Android and one iPhone before the pilot. |
 | Screen-reader and automated accessibility audit | Not run. Components use labelled controls, focus rings, roles and table alternatives for charts, but no axe/Lighthouse pass was done. | Run Lighthouse accessibility on the main pages. |

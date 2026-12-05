@@ -29,8 +29,12 @@ optional: without a key the app works and hides them.
   memberships, payments and receipts, staff and roles, reports,
   announcements, equipment, gym transfers, attendance corrections, settings
   (including AI limits).
-* **Front desk:** members, selling and renewing, payments, QR check-in, and
-  the printable entrance and exit QR posters.
+* **Front desk:** members, selling and renewing, payments, QR check-in,
+  **adding members by scanning the QR in their FITO app**, and the
+  printable entrance and exit QR posters.
+* **Online payments:** members pay dues or renew in the app through
+  Razorpay Route. FITO keeps 5%; each gym's share is paid into its bank on
+  the 5th of the next month (see [Deployment](docs/DEPLOYMENT.md#online-payments-razorpay-route)).
 * **Trainers** (dark theme): their assigned members, fitness profiles and
   health screening, AI or template workout plans they review and approve,
   nutrition guidance, the exercise library, equipment status and faults.
@@ -52,6 +56,12 @@ optional: without a key the app works and hides them.
   moderate reviews in the platform console (`/platform`).
 
 See [STATUS.md](docs/STATUS.md) for the full list and what's verified.
+
+## Live site
+
+https://fito-gym.netlify.app (Netlify). It needs its MongoDB Atlas
+connection string before pages load; see
+[Deployment → Option C](docs/DEPLOYMENT.md#option-c-netlify-what-fito-gymnetlifyapp-runs-on).
 
 ## Requirements
 
