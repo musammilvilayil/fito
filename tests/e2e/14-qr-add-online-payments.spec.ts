@@ -68,12 +68,37 @@ test("the desk adds a member by scanning their FITO QR, and the member pays dues
   await dialog.getByRole("button", { name: "Pay now" }).click();
   await expect(m.getByRole("status").getByText("₹1,000")).toBeVisible();
   await expect(m.getByText("Nothing due. You're all paid up.")).toBeVisible();
+  // A new gym is in its free month: no FITO fee on one-time payments.
+  await expect(m.getByText("No FITO fee right now")).toBeVisible();
+
+  // They turn on autopay for the next renewals (the 7% FITO fee applies to autopay).
+  await m.getByRole("button", { name: "Autopay ₹1,070" }).click();
+  await m.getByRole("dialog").getByRole("button", { name: "Approve autopay" }).click();
+  await expect(m.getByText("Autopay on", { exact: true })).toBeVisible();
   await expectNoSideScroll(m);
 
-  // The owner sees ₹950 scheduled for next month's settlement.
+  // The owner sees the full ₹1,000 scheduled for next month's settlement.
   await page.goto("/payments/online");
-  await expect(page.getByRole("cell", { name: "₹950" }).first()).toBeVisible();
+  await expect(page.getByText("Free first month.")).toBeVisible();
+  await expect(page.getByRole("cell", { name: "₹1,000" }).first()).toBeVisible();
   await expect(page.getByText("Scheduled").first()).toBeVisible();
   await expectNoSideScroll(page);
   await phoneCtx.close();
+});
+
+test("the owner sets the date an existing member already paid by hand, once", async ({ page, baseURL }, info) => {
+  await registerGym(page, { gymName: `Opening Gym ${info.project.name} ${Date.now() % 100000}` });
+  const req = page.request;
+  await call(req, baseURL!, "/api/v1/plans", { name: "Monthly", durationUnit: "months", durationValue: 1, price: "500", admissionFee: "0" });
+  const member = await call(req, baseURL!, "/api/v1/members", { fullName: "Ravi Kumar", phone: testPhone() });
+
+  await page.goto(`/members/${member.id}`);
+  await expect(page.getByText("Already paid by hand?")).toBeVisible();
+  const d = new Date(Date.now() - 6 * 86400_000);
+  const paidOn = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  await page.getByLabel("Date they paid").fill(paidOn);
+  await page.getByRole("button", { name: "Save paid date" }).click();
+  await expect(page.getByText("Ravi Kumar's payment on record")).toBeVisible();
+  await expect(page.getByText("Already paid by hand?")).toHaveCount(0);
+  await expectNoSideScroll(page);
 });

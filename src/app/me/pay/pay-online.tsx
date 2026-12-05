@@ -1,6 +1,6 @@
 "use client";
 
-import { CheckCircle2, CreditCard, RefreshCw } from "lucide-react";
+import { CheckCircle2, CreditCard, RefreshCw, Repeat } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -13,8 +13,32 @@ import { formatDate, formatDateTime } from "@/shared/dates";
 import { durationLabel, type DurationUnit } from "@/shared/membership";
 import { formatINR } from "@/shared/money";
 
-type Due = { membershipId: string; planName: string; startDate: string; endDate: string; duePaise: number };
-type Renewal = { planId: string; name: string; durationUnit: string; durationValue: number; totalPaise: number; admissionPaise: number };
+type Due = { membershipId: string; planName: string; startDate: string; endDate: string; duePaise: number; feePaise: number; chargePaise: number };
+type Renewal = {
+  planId: string;
+  name: string;
+  durationUnit: string;
+  durationValue: number;
+  totalPaise: number;
+  admissionPaise: number;
+  feePaise: number;
+  chargePaise: number;
+  autopayChargePaise: number | null;
+};
+type Autopay = { id: string; planName: string; chargePaise: number; basePaise: number; feePaise: number; status: string; startAt: string; chargeCount: number; lastChargedAt: string | null };
+type AutopayStart = {
+  autopayId: string;
+  provider: "razorpay" | "fake";
+  key: string;
+  subscriptionId: string;
+  chargePaise: number;
+  startsNow: boolean;
+  startAt: string;
+  description: string;
+  gymName: string;
+  prefill: { name?: string; email?: string; contact?: string };
+  notes: Record<string, string>;
+};
 type Recent = { id: string; amountPaise: number; purpose: string; paidAt: string | null };
 type Order = {
   orderId: string;
@@ -28,6 +52,7 @@ type Order = {
   notes: Record<string, string>;
 };
 type CheckoutResult = { razorpay_payment_id: string; razorpay_signature: string };
+type TestCheckout = { kind: "order"; order: Order } | { kind: "autopay"; start: AutopayStart };
 type RazorpayCtor = new (options: Record<string, unknown>) => { open: () => void; on: (event: string, cb: (r: { error?: { description?: string } }) => void) => void };
 
 let scriptPromise: Promise<void> | null = null;
@@ -50,10 +75,28 @@ function loadCheckout() {
  * Member pays dues or renews online. Razorpay Checkout collects the money;
  * FITO verifies the payment with Razorpay before recording it.
  */
-export function PayOnline({ enabled, dues, renewals, recent }: { enabled: boolean; dues: Due[]; renewals: Renewal[]; recent: Recent[] }) {
+export function PayOnline({
+  enabled,
+  feePercent,
+  standardFeePercent,
+  inTrial,
+  autopay,
+  dues,
+  renewals,
+  recent,
+}: {
+  enabled: boolean;
+  feePercent: number;
+  standardFeePercent: number;
+  inTrial: boolean;
+  autopay: Autopay | null;
+  dues: Due[];
+  renewals: Renewal[];
+  recent: Recent[];
+}) {
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
-  const [testOrder, setTestOrder] = useState<Order | null>(null);
+  const [test, setTest] = useState<TestCheckout | null>(null);
   const [paid, setPaid] = useState<number | null>(null);
 
   async function confirm(order: Order, r: CheckoutResult) {
@@ -83,7 +126,7 @@ export function PayOnline({ enabled, dues, renewals, recent }: { enabled: boolea
     try {
       const order = await api<Order>("/me/payments", { body });
       if (order.provider === "fake") {
-        setTestOrder(order);
+        setTest({ kind: "order", order });
         return;
       }
       await loadCheckout();
@@ -109,17 +152,85 @@ export function PayOnline({ enabled, dues, renewals, recent }: { enabled: boolea
     }
   }
 
-  async function testPay(outcome: "captured" | "failed") {
-    const order = testOrder!;
-    setTestOrder(null);
+  async function confirmAutopay(start: AutopayStart, r: CheckoutResult) {
     try {
-      const r = await api<{ paymentId: string; signature: string }>("/me/payments/fake-checkout", { body: { orderId: order.orderId, outcome } });
-      await confirm(order, { razorpay_payment_id: r.paymentId, razorpay_signature: r.signature });
+      const res = await api<{ autopay: Autopay | null }>("/me/autopay/confirm", {
+        body: { autopayId: start.autopayId, gatewayPaymentId: r.razorpay_payment_id, signature: r.razorpay_signature },
+      });
+      toast.success(res.autopay && res.autopay.chargeCount > 0 ? `Autopay on. ${formatINR(start.chargePaise)} paid.` : "Autopay on");
+      router.refresh();
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function startAutopay(planId: string) {
+    const key = `autopay:${planId}`;
+    setBusy(key);
+    setPaid(null);
+    try {
+      const start = await api<AutopayStart>("/me/autopay", { body: { planId } });
+      if (start.provider === "fake") {
+        setTest({ kind: "autopay", start });
+        return;
+      }
+      await loadCheckout();
+      const Razorpay = (window as unknown as { Razorpay: RazorpayCtor }).Razorpay;
+      const rzp = new Razorpay({
+        key: start.key,
+        subscription_id: start.subscriptionId,
+        name: start.gymName,
+        description: start.description,
+        prefill: start.prefill,
+        notes: start.notes,
+        theme: { color: "#b8f34a" },
+        handler: (r: CheckoutResult) => void confirmAutopay(start, r),
+        modal: { ondismiss: () => setBusy(null), confirm_close: true },
+      });
+      rzp.on("payment.failed", (r) => toast.error(r.error?.description ?? "Autopay couldn't be set up. You can try again."));
+      rzp.open();
     } catch (err) {
       toast.error(errorMessage(err));
       setBusy(null);
     }
   }
+
+  async function stopAutopay() {
+    setBusy("autopay:stop");
+    try {
+      await api("/me/autopay", { method: "DELETE" });
+      toast.success("Autopay turned off");
+      router.refresh();
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function testPay(outcome: "captured" | "failed") {
+    const t = test!;
+    setTest(null);
+    try {
+      if (t.kind === "order") {
+        const r = await api<{ paymentId: string; signature: string }>("/me/payments/fake-checkout", { body: { orderId: t.order.orderId, outcome } });
+        await confirm(t.order, { razorpay_payment_id: r.paymentId, razorpay_signature: r.signature });
+      } else if (outcome === "failed") {
+        toast.error("Autopay wasn't set up. You can try again.");
+        setBusy(null);
+      } else {
+        const r = await api<{ paymentId: string; signature: string }>("/me/autopay/fake-checkout", { body: { autopayId: t.start.autopayId } });
+        await confirmAutopay(t.start, { razorpay_payment_id: r.paymentId, razorpay_signature: r.signature });
+      }
+    } catch (err) {
+      toast.error(errorMessage(err));
+      setBusy(null);
+    }
+  }
+
+  const feeNote = (base: number, fee: number) => (fee > 0 ? `${formatINR(base)} + ${formatINR(fee)} FITO fee` : null);
 
   if (!enabled) {
     return (
@@ -140,6 +251,35 @@ export function PayOnline({ enabled, dues, renewals, recent }: { enabled: boolea
         </div>
       )}
 
+      {inTrial && (
+        <p className="rounded-[var(--radius-card)] border border-line bg-surface px-4 py-3 text-[13px] text-ink-muted">
+          No FITO fee right now: your gym is in its first month on FITO. After that, online payments carry a {standardFeePercent}% fee.
+        </p>
+      )}
+
+      {autopay && (
+        <Card>
+          <CardHeader
+            title="Autopay on"
+            description={`${autopay.planName} · ${formatINR(autopay.chargePaise)} each time (${formatINR(autopay.basePaise)} + ${formatINR(autopay.feePaise)} FITO fee)`}
+          />
+          <CardBody className="flex flex-wrap items-center gap-3 border-t border-line text-sm">
+            <span className="min-w-0 flex-1 text-ink-muted">
+              {autopay.status === "pending" || autopay.status === "halted"
+                ? "The last charge didn't go through. Check your bank or UPI app, or pay below."
+                : autopay.lastChargedAt
+                  ? `Last charged ${formatDateTime(autopay.lastChargedAt)}. Renews by itself.`
+                  : autopay.status === "created"
+                    ? "Waiting for your approval in the payment window."
+                    : `First charge ${formatDateTime(autopay.startAt)}.`}
+            </span>
+            <Button variant="ghost" onClick={() => void stopAutopay()} loading={busy === "autopay:stop"} disabled={busy !== null}>
+              Turn off autopay
+            </Button>
+          </CardBody>
+        </Card>
+      )}
+
       <Card>
         <CardHeader title="Amount due" description={dues.length ? "Pay what's left on a membership." : undefined} />
         {dues.length === 0 ? (
@@ -152,10 +292,11 @@ export function PayOnline({ enabled, dues, renewals, recent }: { enabled: boolea
                   <div className="truncate font-medium">{d.planName}</div>
                   <div className="text-[13px] text-ink-muted">
                     {formatDate(d.startDate)} – {formatDate(d.endDate)}
+                    {feeNote(d.duePaise, d.feePaise) ? ` · ${feeNote(d.duePaise, d.feePaise)}` : ""}
                   </div>
                 </div>
                 <Button onClick={() => void start(d.membershipId, { purpose: "dues", membershipId: d.membershipId })} loading={busy === d.membershipId} disabled={busy !== null}>
-                  Pay {formatINR(d.duePaise)}
+                  Pay {formatINR(d.chargePaise)}
                 </Button>
               </li>
             ))}
@@ -164,7 +305,10 @@ export function PayOnline({ enabled, dues, renewals, recent }: { enabled: boolea
       </Card>
 
       <Card>
-        <CardHeader title="Renew" description="Starts the day after your current membership ends." />
+        <CardHeader
+          title="Renew"
+          description={`Starts the day after your current membership ends. Pay once, or turn on autopay (UPI Autopay or card) and it renews by itself${feePercent === standardFeePercent ? "" : `; autopay includes the ${standardFeePercent}% FITO fee`}.`}
+        />
         {renewals.length === 0 ? (
           <CardBody className="text-sm text-ink-muted">No plans are open for online renewal. Ask the front desk.</CardBody>
         ) : (
@@ -176,11 +320,19 @@ export function PayOnline({ enabled, dues, renewals, recent }: { enabled: boolea
                   <div className="text-[13px] text-ink-muted">
                     {durationLabel(r.durationUnit as DurationUnit, r.durationValue)}
                     {r.admissionPaise > 0 ? ` · includes ${formatINR(r.admissionPaise)} admission` : ""}
+                    {feeNote(r.totalPaise, r.feePaise) ? ` · ${feeNote(r.totalPaise, r.feePaise)}` : ""}
                   </div>
                 </div>
-                <Button variant="secondary" onClick={() => void start(r.planId, { purpose: "renewal", planId: r.planId })} loading={busy === r.planId} disabled={busy !== null}>
-                  <RefreshCw /> {formatINR(r.totalPaise)}
-                </Button>
+                <div className="flex flex-wrap gap-2">
+                  <Button variant="secondary" onClick={() => void start(r.planId, { purpose: "renewal", planId: r.planId })} loading={busy === r.planId} disabled={busy !== null}>
+                    <RefreshCw /> Renew {formatINR(r.chargePaise)}
+                  </Button>
+                  {r.autopayChargePaise !== null && !autopay && (
+                    <Button variant="ghost" onClick={() => void startAutopay(r.planId)} loading={busy === `autopay:${r.planId}`} disabled={busy !== null}>
+                      <Repeat /> Autopay {formatINR(r.autopayChargePaise)}
+                    </Button>
+                  )}
+                </div>
               </li>
             ))}
           </ul>
@@ -193,7 +345,7 @@ export function PayOnline({ enabled, dues, renewals, recent }: { enabled: boolea
           <ul className="divide-y divide-line border-t border-line">
             {recent.map((r) => (
               <li key={r.id} className="flex justify-between gap-3 px-5 py-3 text-sm">
-                <span>{r.purpose === "renewal" ? "Renewal" : "Dues"} · {formatDateTime(r.paidAt)}</span>
+                <span>{r.purpose === "renewal" ? "Renewal" : r.purpose === "autopay" ? "Autopay" : "Dues"} · {formatDateTime(r.paidAt)}</span>
                 <span className="tabular font-medium">{formatINR(r.amountPaise)}</span>
               </li>
             ))}
@@ -204,21 +356,27 @@ export function PayOnline({ enabled, dues, renewals, recent }: { enabled: boolea
       <p className="text-[12.5px] leading-relaxed text-ink-subtle">Payments are processed by Razorpay. FITO never sees your card or UPI PIN.</p>
 
       <Dialog
-        open={testOrder !== null}
+        open={test !== null}
         onOpenChange={(o) => {
           if (!o) {
-            setTestOrder(null);
+            setTest(null);
             setBusy(null);
           }
         }}
-        title="Test payment"
-        description={testOrder ? `${testOrder.description} · ${formatINR(testOrder.amountPaise)}` : undefined}
+        title={test?.kind === "autopay" ? "Test autopay" : "Test payment"}
+        description={
+          test?.kind === "order"
+            ? `${test.order.description} · ${formatINR(test.order.amountPaise)}`
+            : test?.kind === "autopay"
+              ? `${test.start.description} · ${formatINR(test.start.chargePaise)} ${test.start.startsNow ? "now and each renewal" : "each renewal"}`
+              : undefined
+        }
         footer={
           <>
             <Button variant="ghost" onClick={() => void testPay("failed")}>
               Fail payment
             </Button>
-            <Button onClick={() => void testPay("captured")}>Pay now</Button>
+            <Button onClick={() => void testPay("captured")}>{test?.kind === "autopay" ? "Approve autopay" : "Pay now"}</Button>
           </>
         }
       >

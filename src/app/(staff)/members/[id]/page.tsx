@@ -17,6 +17,7 @@ import { listMemberMemberships, listMemberPayments } from "@/server/modules/memb
 import { getMember, gymToday } from "@/server/modules/members/service";
 import { listPlans } from "@/server/modules/plans/service";
 import { MemberBilling } from "./billing/member-billing";
+import { OpeningPayment } from "./billing/opening-payment";
 import { listTrainers } from "@/server/modules/staff/service";
 import { MemberActions } from "./member-actions";
 import { TrainerPicker } from "./trainer-picker";
@@ -132,6 +133,15 @@ export default async function MemberPage({ params }: PageProps<"/members/[id]">)
               )}
             </CardBody>
           </Card>
+
+          {billing && billing[0].length === 0 && billing[1].length === 0 && hasPermission(ctx, "memberships.manage") && hasPermission(ctx, "payments.record") && (
+            <OpeningPayment
+              memberId={member.id}
+              memberName={member.fullName}
+              today={today}
+              plans={billing[2].filter((p) => p.isActive).map((p) => ({ id: p.id, name: p.name, durationUnit: p.durationUnit, durationValue: p.durationValue, pricePaise: p.pricePaise }))}
+            />
+          )}
 
           {billing && (
             <MemberBilling

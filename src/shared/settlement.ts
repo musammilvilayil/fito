@@ -1,13 +1,19 @@
-import { addMonths, type ISODate } from "./dates";
+import { addDays, addMonths, type ISODate } from "./dates";
 
 /**
- * Online payment split. FITO keeps `feePercent` of each online payment
- * (Razorpay's own charges come out of FITO's part); the rest is the gym's.
- * Rounded to the nearest paisa, in the gym's favour on a half.
+ * What a member pays online. FITO's fee (default 7%, Razorpay's charges
+ * included) is added on top of the gym's price, so the gym receives its full
+ * price: ₹500 → member pays ₹535, gym gets ₹500. Rounded to the nearest
+ * paisa.
  */
-export function splitOnlinePayment(amountPaise: number, feePercent: number) {
-  const fee = Math.floor((amountPaise * feePercent) / 100);
-  return { platformFeePaise: fee, gymSharePaise: amountPaise - fee };
+export function onlineCharge(basePaise: number, feePercent: number) {
+  const feePaise = Math.round((basePaise * feePercent) / 100);
+  return { basePaise, feePaise, chargePaise: basePaise + feePaise };
+}
+
+/** Last day of a new gym's free trial (no FITO fee on online payments). */
+export function trialEndsOn(registeredOn: ISODate, trialDays: number): ISODate {
+  return addDays(registeredOn, Math.max(0, trialDays - 1));
 }
 
 /**
@@ -17,4 +23,15 @@ export function splitOnlinePayment(amountPaise: number, feePercent: number) {
 export function settlementDateFor(paidOn: ISODate, day: number): ISODate {
   const firstOfNext = addMonths(`${paidOn.slice(0, 7)}-01` as ISODate, 1);
   return `${firstOfNext.slice(0, 8)}${String(day).padStart(2, "0")}` as ISODate;
+}
+
+/**
+ * Razorpay subscription period for a gym plan, or null when the plan is too
+ * short for autopay (Razorpay's daily plans need at least 7 days).
+ */
+export function autopayPeriod(unit: "days" | "months", value: number): { period: "daily" | "weekly" | "monthly"; interval: number; totalCount: number } | null {
+  if (unit === "months") return { period: "monthly", interval: value, totalCount: Math.max(1, Math.floor(60 / value)) };
+  if (value % 7 === 0) return { period: "weekly", interval: value / 7, totalCount: Math.max(1, Math.floor(260 / (value / 7))) };
+  if (value >= 7) return { period: "daily", interval: value, totalCount: Math.max(1, Math.floor(1825 / value)) };
+  return null;
 }

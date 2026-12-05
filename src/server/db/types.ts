@@ -237,6 +237,8 @@ export type MembershipPlanDoc = Timestamps & {
   admissionFeePaise: number;
   isActive: boolean;
   sortOrder: number;
+  /** Razorpay plan ids for autopay, keyed by "period:interval:amount". */
+  gatewayPlanIds?: Record<string, string>;
 };
 
 export type MembershipDoc = Timestamps & {
@@ -790,14 +792,24 @@ export type OnlineOrderDoc = {
   gymId: string;
   memberId: string;
   userId: string;
-  purpose: "dues" | "renewal";
+  /** autopay: one charge of an autopay subscription. */
+  purpose: "dues" | "renewal" | "autopay";
+  autopayId?: string | null;
   /** Dues: the membership being paid. Renewal: the membership created once paid. */
   membershipId: string | null;
   planId: string | null;
+  /** What the member paid: the gym's price plus FITO's fee. */
   amountPaise: number;
   platformFeePaise: number;
+  /** The gym's price, all of it the gym's. */
   gymSharePaise: number;
   feePercent: number;
+  /** True when the gym was in its free trial (no FITO fee). */
+  trial?: boolean;
+  /** Razorpay's fee (incl. GST) on the payment, paid out of FITO's fee. */
+  gatewayFeePaise?: number | null;
+  /** Set when creating the Route transfer failed (autopay); FITO retries from the platform console. */
+  transferError?: string | null;
   gateway: "razorpay" | "fake";
   gatewayOrderId: string;
   linkedAccountId: string;
@@ -810,6 +822,32 @@ export type OnlineOrderDoc = {
   failureReason: string | null;
   createdAt: Date;
   paidAt: Date | null;
+};
+
+/** A member's autopay (Razorpay subscription) for one plan. */
+export type AutopayDoc = {
+  _id: string;
+  gymId: string;
+  memberId: string;
+  userId: string;
+  planId: string;
+  planName: string;
+  basePaise: number;
+  feePaise: number;
+  chargePaise: number;
+  feePercent: number;
+  gateway: "razorpay" | "fake";
+  gatewayPlanId: string;
+  gatewaySubscriptionId: string;
+  linkedAccountId: string;
+  status: "created" | "authenticated" | "active" | "pending" | "halted" | "cancelled" | "completed";
+  /** First automatic charge. */
+  startAt: Date;
+  chargeCount: number;
+  lastChargedAt: Date | null;
+  cancelledAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
 };
 
 /* ------------------------------------------------------------ registry */
@@ -850,6 +888,7 @@ export type Docs = {
   partnerReports: PartnerReportDoc;
   partnerCheers: PartnerCheerDoc;
   onlineOrders: OnlineOrderDoc;
+  autopays: AutopayDoc;
   gymTransfers: GymTransferDoc;
   businessPartners: BusinessPartnerDoc;
   partnerServices: PartnerServiceDoc;
@@ -904,6 +943,7 @@ export const COLLECTION_SCOPES: Record<CollectionName, "gym" | "gymUser" | "libr
   partnerReports: "gym",
   partnerCheers: "gym",
   onlineOrders: "gym",
+  autopays: "gym",
   gymTransfers: "global",
   businessPartners: "global",
   partnerServices: "global",

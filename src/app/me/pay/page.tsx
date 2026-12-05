@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { inGym } from "@/server/auth/context";
 import { requireMemberContext } from "@/server/auth/page";
+import { myAutopay } from "@/server/modules/payments/autopay";
 import { memberPayOptions } from "@/server/modules/payments/online";
 import { PayOnline } from "./pay-online";
 
@@ -8,7 +9,7 @@ export const metadata: Metadata = { title: "Pay online" };
 
 export default async function PayPage() {
   const ctx = await requireMemberContext();
-  const options = await inGym(ctx, (tx) => memberPayOptions(tx, ctx));
+  const [options, autopay] = await inGym(ctx, async (tx) => [await memberPayOptions(tx, ctx), await myAutopay(tx, ctx)] as const);
   return (
     <div className="space-y-5">
       <div>
@@ -22,6 +23,10 @@ export default async function PayPage() {
       </div>
       <PayOnline
         enabled={options.enabled}
+        feePercent={options.feePercent}
+        standardFeePercent={options.standardFeePercent}
+        inTrial={options.inTrial}
+        autopay={autopay ? { ...autopay, startAt: autopay.startAt.toISOString(), lastChargedAt: autopay.lastChargedAt ? autopay.lastChargedAt.toISOString() : null } : null}
         dues={options.dues}
         renewals={options.renewals.map((r) => ({ ...r }))}
         recent={options.recent.map((r) => ({ ...r, paidAt: r.paidAt ? r.paidAt.toISOString() : null }))}

@@ -72,6 +72,7 @@ export default async function PlatformPayoutsPage() {
                 <TH className="text-right">Payments</TH>
                 <TH className="text-right">Collected</TH>
                 <TH className="text-right">FITO fee</TH>
+                <TH className="text-right">Razorpay fee</TH>
                 <TH className="text-right">To gym</TH>
                 <TH>Status</TH>
               </TR>
@@ -84,9 +85,13 @@ export default async function PlatformPayoutsPage() {
                   <TD className="tabular text-right">{s.count}</TD>
                   <TD className="tabular text-right">{formatINR(s.grossPaise)}</TD>
                   <TD className="tabular text-right">{formatINR(s.feePaise)}</TD>
+                  <TD className="tabular text-right text-ink-muted">{formatINR(s.gatewayFeePaise)}</TD>
                   <TD className="tabular text-right font-semibold">{formatINR(s.sharePaise)}</TD>
                   <TD>
-                    <Badge tone={s.status === "released" ? "success" : "info"}>{s.status === "released" ? "Released" : "Scheduled"}</Badge>
+                    <div className="flex flex-wrap gap-1.5">
+                      <Badge tone={s.status === "released" ? "success" : "info"}>{s.status === "released" ? "Released" : "Scheduled"}</Badge>
+                      {s.transferErrors > 0 && <Badge tone="danger">{s.transferErrors} transfer failed</Badge>}
+                    </div>
                   </TD>
                 </TR>
               ))}

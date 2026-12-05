@@ -73,6 +73,11 @@ export const INDEXES: Partial<Record<CollectionName, IndexDef[]>> = {
     { key: { gatewayOrderId: 1 }, options: { name: "online_orders_gateway_order_key", unique: true } },
     { key: { gymId: 1, memberId: 1, createdAt: -1 }, options: { name: "online_orders_member_idx" } },
     { key: { gymId: 1, status: 1, settleOn: 1 }, options: { name: "online_orders_settle_idx" } },
+    { key: { gatewayPaymentId: 1 }, options: { name: "online_orders_gateway_payment_key", unique: true, partialFilterExpression: { gatewayPaymentId: str } } },
+  ],
+  autopays: [
+    { key: { gatewaySubscriptionId: 1 }, options: { name: "autopays_gateway_subscription_key", unique: true } },
+    { key: { gymId: 1, memberId: 1, createdAt: -1 }, options: { name: "autopays_member_idx" } },
   ],
   attendance: [
     // One check-in per member per gym-local day prevents duplicate scans.

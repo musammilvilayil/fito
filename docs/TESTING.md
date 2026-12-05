@@ -12,8 +12,8 @@ Route online payments and the Adaptive Premium design)._
 |---|---|---|
 | TypeScript (strict) | `npm run typecheck` | No errors |
 | Lint | `npm run lint` | No errors or warnings |
-| Unit + integration (MongoDB 8 replica set) | `npm test` | **150 passed**, 1 skipped (23 files) |
-| End-to-end, desktop + Pixel 7 | `npm run test:e2e` | **43 passed**, 3 skipped (23 scenarios × 2 devices) |
+| Unit + integration (MongoDB 8 replica set) | `npm test` | **155 passed**, 1 skipped (24 files) |
+| End-to-end, desktop + Pixel 7 | `npm run test:e2e` | **45 passed**, 3 skipped (24 scenarios × 2 devices) |
 | Production build | `npm run build` | Compiles with no warnings |
 | Production dependencies | `npm audit --omit=dev` | 0 known vulnerabilities |
 | All dependencies | `npm audit` | 0 known vulnerabilities (after `npm audit fix` updated lint tooling) |
@@ -88,7 +88,8 @@ npm run build && npm run test:e2e -- --trace off
 | AI assistant: role-based tools (including the member's nutrition), tool loop and streaming, refusing tools outside the role, invalid input, confirm-before-save, privacy from the owner, refusals, provider failures, monthly limits, usage logging | `assistant` | 09 |
 | Security through the HTTP API: no session, CSRF, member vs staff, member vs member, trainer scope, cross-gym and `X-Gym-Id`, Bearer tokens and logout, injection and XSS input, login throttling, headers and cookies | `tenancy`, `auth` | 08 |
 | **Add by QR**: single-use, 10-minute account code; staff link an existing register entry or add a new member; expired, unknown and other-gym codes refused; members of another gym pointed to a transfer | `account-link` | 14 |
-| **Online payments (Razorpay Route)**: 5% fee split and settlement date, off until the owner asks and FITO links an account (platform admins only), forged signatures refused, payment recorded once (checkout + webhook), renewal creates the membership only after payment, failed payments, no paying against another member's order, online refunds go through FITO, owner and platform settlement views | `online-payments` | 14 |
+| **Online payments (Razorpay Route)**: 7% fee on top (₹500 → ₹535) and 30-day no-fee trial, settlement date, autopay (mandate approval, charge webhook renews once, failed-charge state, turn off, immediate first charge), off until the owner asks and FITO links an account (platform admins only), forged signatures refused, payment recorded once (checkout + webhook), renewal creates the membership only after payment, failed payments, no paying against another member's order, online refunds go through FITO, owner and platform settlement views | `online-payments` | 14 |
+| **Already paid by hand** (first time only): membership from the paid date, payment booked on that date, refused a second time, future dates and over-plan amounts refused | `opening-payment` | 14 |
 | Demo seed | `demo-seed` | (none) |
 | Layout: no page scrolls sideways on desktop or phone, with long real-world names | (none) | 06, plus checks in most specs |
 

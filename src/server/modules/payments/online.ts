@@ -2,7 +2,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { todayIn, type ISODate } from "@/shared/dates";
 import { sellMembershipSchema, priceBreakdown } from "@/shared/schemas/billing";
-import { settlementDateFor, splitOnlinePayment } from "@/shared/settlement";
+import { onlineCharge, settlementDateFor, trialEndsOn } from "@/shared/settlement";
 import { inGym, requirePermission, type GymContext } from "../../auth/context";
 import { ROLE_PERMISSIONS } from "@/shared/permissions";
 import type { SessionInfo } from "../../auth/session";
@@ -16,13 +16,15 @@ import { createMembership } from "../memberships/service";
 import { notifyMember, notifyStaff } from "../notifications/service";
 import { insertPayment, paidByMembership } from "./service";
 import { GatewayError, paymentGateway, type PaymentGateway } from "./gateway";
+import { autopayPeriod } from "@/shared/settlement";
 
 /*
  * Members pay online through Razorpay Route.
  *
- *  1. The member picks dues or a renewal; FITO creates a Razorpay order with
- *     one transfer: the gym's share (amount minus FITO's fee) to the gym's
- *     linked account, on hold until the settlement day.
+ *  1. The member picks dues or a renewal. They pay the gym's price plus
+ *     FITO's fee (7% by default, none during the gym's first 30 days); FITO
+ *     creates a Razorpay order with one transfer: the gym's full price to
+ *     the gym's linked account, on hold until the settlement day.
  *  2. Razorpay Checkout takes the payment; the browser sends back the
  *     payment id and signature. FITO checks the signature AND asks Razorpay
  *     that the payment is captured for the right order and amount before
@@ -41,16 +43,29 @@ export const PAYOUT_STATUS_LABELS: Record<string, string> = {
 
 export function onlineTerms() {
   const e = env();
-  return { feePercent: e.PLATFORM_FEE_PERCENT, settlementDay: e.SETTLEMENT_DAY };
+  return { feePercent: e.PLATFORM_FEE_PERCENT, settlementDay: e.SETTLEMENT_DAY, trialDays: e.TRIAL_DAYS };
 }
 
-async function gymDoc(tx: Tx, gymId: string) {
+/**
+ * The fee for this gym today: none during its free trial (the first
+ * TRIAL_DAYS days from registration; FITO pays Razorpay's fee), then
+ * PLATFORM_FEE_PERCENT on top of the price.
+ */
+export function gymFeeTerms(gym: Pick<GymDoc, "createdAt" | "timezone">, now = new Date()) {
+  const terms = onlineTerms();
+  const today = todayIn(gym.timezone, now);
+  const trialEnds = trialEndsOn(todayIn(gym.timezone, gym.createdAt), terms.trialDays);
+  const inTrial = terms.trialDays > 0 && today <= trialEnds;
+  return { ...terms, inTrial, trialEndsOn: trialEnds, feePercent: inTrial ? 0 : terms.feePercent, standardFeePercent: terms.feePercent, today };
+}
+
+export async function gymDoc(tx: Tx, gymId: string) {
   const gym = await tx.gyms.findOne({ _id: gymId });
   if (!gym) throw notFound("Gym not found.");
   return gym;
 }
 
-function gatewayFor(gym: Pick<GymDoc, "payouts">): { gateway: PaymentGateway; account: string } | null {
+export function gatewayFor(gym: Pick<GymDoc, "payouts">): { gateway: PaymentGateway; account: string } | null {
   const gateway = paymentGateway();
   const p = gym.payouts;
   if (!gateway || !p || p.status !== "active" || !p.razorpayAccountId) return null;
@@ -79,22 +94,38 @@ export async function memberPayOptions(tx: Tx, ctx: GymContext & { memberId: str
     .filter((d) => d.duePaise > 0);
   const hasAny = await tx.memberships.exists({ memberId: ctx.memberId });
   const plans = await activePlans(tx);
+  const fee = gymFeeTerms(gym);
   const renewals = plans.map((p) => {
     const b = quote(p, !hasAny);
-    return { planId: p._id, name: p.name, durationUnit: p.durationUnit, durationValue: p.durationValue, totalPaise: b.total, admissionPaise: b.admission };
+    const c = onlineCharge(b.total, fee.feePercent);
+    const autopay = autopayPeriod(p.durationUnit, p.durationValue) ? onlineCharge(p.pricePaise, fee.standardFeePercent) : null;
+    return {
+      planId: p._id,
+      name: p.name,
+      durationUnit: p.durationUnit,
+      durationValue: p.durationValue,
+      totalPaise: b.total,
+      admissionPaise: b.admission,
+      feePaise: c.feePaise,
+      chargePaise: c.chargePaise,
+      autopayChargePaise: autopay?.chargePaise ?? null,
+    };
   });
   const recent = await tx.onlineOrders.find({ memberId: ctx.memberId, status: "paid" }).sort({ paidAt: -1 }).limit(5).toArray();
   return {
     enabled,
     gymName: gym.name,
-    dues,
+    feePercent: fee.feePercent,
+    standardFeePercent: fee.standardFeePercent,
+    inTrial: fee.inTrial,
+    dues: dues.map((d) => ({ ...d, ...onlineCharge(d.duePaise, fee.feePercent) })),
     renewals,
     recent: recent.map((o) => ({ id: o._id, amountPaise: o.amountPaise, purpose: o.purpose, paidAt: o.paidAt })),
   };
 }
 
 /** Plans members can renew with online (a member can't read the staff plan list). */
-async function activePlans(tx: Tx) {
+export async function activePlans(tx: Tx) {
   const plans = await tx.membershipPlans.find({ isActive: true }).toArray();
   return plans.sort((a, b) => a.sortOrder - b.sortOrder || a.durationValue - b.durationValue);
 }
@@ -147,14 +178,13 @@ async function priceOrder(tx: Tx, ctx: GymContext & { memberId: string }, req: O
   }
   // Razorpay's minimum is ₹1.
   if (amountPaise < 100) throw badRequest("Online payments start at ₹1. Please pay at the front desk.");
-  const terms = onlineTerms();
-  const split = splitOnlinePayment(amountPaise, terms.feePercent);
-  const today = todayIn(gym.timezone);
-  return { g, amountPaise, membershipId, planId, description, split, terms, settleOn: settlementDateFor(today, terms.settlementDay), gymName: gym.name, memberName: member.fullName };
+  const terms = gymFeeTerms(gym);
+  const charge = onlineCharge(amountPaise, terms.feePercent);
+  return { g, charge, membershipId, planId, description, terms, settleOn: settlementDateFor(terms.today, terms.settlementDay), gymName: gym.name, memberName: member.fullName };
 }
 
 /** Noon IST on the settlement day, as Razorpay's on_hold_until. */
-function releaseAt(settleOn: ISODate) {
+export function releaseAt(settleOn: ISODate) {
   return new Date(`${settleOn}T12:00:00+05:30`);
 }
 
@@ -165,10 +195,10 @@ export async function createOnlineOrder(ctx: GymContext & { memberId: string }, 
   let order;
   try {
     order = await p.g.gateway.createOrder({
-      amountPaise: p.amountPaise,
+      amountPaise: p.charge.chargePaise,
       receipt: orderId,
       notes: { fito_order_id: orderId, gym_id: ctx.gym.id, member_id: ctx.memberId, purpose: req.purpose },
-      transfer: { account: p.g.account, amountPaise: p.split.gymSharePaise, onHoldUntil: releaseAt(p.settleOn) },
+      transfer: { account: p.g.account, amountPaise: p.charge.basePaise, onHoldUntil: releaseAt(p.settleOn) },
     });
   } catch (err) {
     if (err instanceof GatewayError) throw badRequest("The payment service couldn't start this payment. Please try again in a minute, or pay at the front desk.");
@@ -183,10 +213,13 @@ export async function createOnlineOrder(ctx: GymContext & { memberId: string }, 
       purpose: req.purpose,
       membershipId: p.membershipId,
       planId: p.planId,
-      amountPaise: p.amountPaise,
-      platformFeePaise: p.split.platformFeePaise,
-      gymSharePaise: p.split.gymSharePaise,
+      amountPaise: p.charge.chargePaise,
+      platformFeePaise: p.charge.feePaise,
+      gymSharePaise: p.charge.basePaise,
       feePercent: p.terms.feePercent,
+      trial: p.terms.inTrial,
+      gatewayFeePaise: null,
+      transferError: null,
       gateway: p.g.gateway.name,
       gatewayOrderId: order.id,
       linkedAccountId: p.g.account,
@@ -205,7 +238,9 @@ export async function createOnlineOrder(ctx: GymContext & { memberId: string }, 
     provider: p.g.gateway.name,
     key: p.g.gateway.publicKey,
     gatewayOrderId: order.id,
-    amountPaise: p.amountPaise,
+    amountPaise: p.charge.chargePaise,
+    basePaise: p.charge.basePaise,
+    feePaise: p.charge.feePaise,
     description: p.description,
     gymName: p.gymName,
     prefill: { name: ctx.user.fullName, email: ctx.user.email ?? undefined, contact: ctx.user.phone ?? undefined },
@@ -216,7 +251,7 @@ export async function createOnlineOrder(ctx: GymContext & { memberId: string }, 
 /* ---------------------------------------------------------- completion */
 
 /** A minimal context to record the payment on the member's behalf (the gateway confirmed it). */
-function systemContext(gym: GymDoc, user: { id: string; fullName: string }, memberId: string): GymContext {
+export function systemContext(gym: GymDoc, user: { id: string; fullName: string }, memberId: string): GymContext {
   return {
     user: { id: user.id, fullName: user.fullName, email: null, phone: null, isPlatformAdmin: false },
     sessionId: "gateway",
@@ -266,22 +301,23 @@ export async function completeOnlineOrder(gymId: string, gatewayOrderId: string,
       );
       membershipId = created.membership.id;
     }
-    const recorded = await insertPayment(tx, ctx, {
+    // The gym's books get the gym's price; FITO's fee isn't the gym's income.
+    const recorded = await recordOnlinePayment(tx, ctx, {
       memberId: order.memberId,
       membershipId: membershipId!,
-      amountPaise: order.amountPaise,
-      method: "online",
-      reference: gatewayPaymentId,
-      notes: `Paid online (${payment.method ?? "Razorpay"}). Settles to the gym on ${order.settleOn}.`,
-      paidOn: null,
+      basePaise: order.gymSharePaise,
+      feePaise: order.platformFeePaise,
+      gateway: order.gateway,
+      gatewayPaymentId,
+      method: payment.method,
+      settleOn: order.settleOn,
     });
-    await tx.payments.updateOne({ _id: recorded.id }, { $set: { gateway: order.gateway, gatewayPaymentId } });
     const now = new Date();
     await tx.onlineOrders.updateOne(
       { _id: order._id },
-      { $set: { status: "paid", gatewayPaymentId, paymentId: recorded.id, membershipId, paidAt: now, failureReason: null } },
+      { $set: { status: "paid", gatewayPaymentId, paymentId: recorded.id, membershipId, paidAt: now, failureReason: null, gatewayFeePaise: payment.feePaise } },
     );
-    const amount = `₹${(order.amountPaise / 100).toLocaleString("en-IN")}`;
+    const amount = `₹${(order.gymSharePaise / 100).toLocaleString("en-IN")}`;
     await notifyStaff(tx, gymId, ["owner", "manager", "receptionist"], {
       type: "payment.online",
       title: `${user?.fullName ?? "A member"} paid ${amount} online`,
@@ -305,6 +341,26 @@ export async function completeOnlineOrder(gymId: string, gatewayOrderId: string,
   return { status: result.order.status, paymentId: result.order.paymentId ?? null };
 }
 
+/** Records an online payment in the gym's books (the gym's price) with the gateway reference. */
+export async function recordOnlinePayment(
+  tx: Tx,
+  ctx: GymContext,
+  p: { memberId: string; membershipId: string; basePaise: number; feePaise: number; gateway: string; gatewayPaymentId: string; method: string | null; settleOn: ISODate },
+) {
+  const fee = p.feePaise > 0 ? ` Member also paid ₹${(p.feePaise / 100).toLocaleString("en-IN")} FITO fee.` : "";
+  const recorded = await insertPayment(tx, ctx, {
+    memberId: p.memberId,
+    membershipId: p.membershipId,
+    amountPaise: p.basePaise,
+    method: "online",
+    reference: p.gatewayPaymentId,
+    notes: `Paid online (${p.method ?? "Razorpay"}). Settles to the gym on ${p.settleOn}.${fee}`,
+    paidOn: null,
+  });
+  await tx.payments.updateOne({ _id: recorded.id }, { $set: { gateway: p.gateway, gatewayPaymentId: p.gatewayPaymentId } });
+  return recorded;
+}
+
 /** The member's browser reports a finished checkout. */
 export async function confirmCheckout(ctx: GymContext & { memberId: string }, input: { orderId: string; gatewayPaymentId: string; signature: string }) {
   const gateway = paymentGateway();
@@ -322,7 +378,19 @@ export async function handleGatewayWebhook(rawBody: string, signature: string | 
   const gateway = paymentGateway();
   if (!gateway || !gateway.verifyWebhook(rawBody, signature)) return { ok: false as const };
   type Entity = { id: string; order_id?: string | null; notes?: Record<string, string> | unknown[] };
-  const body = JSON.parse(rawBody) as { event?: string; payload?: { payment?: { entity?: Entity }; order?: { entity?: Entity } } };
+  const body = JSON.parse(rawBody) as { event?: string; payload?: { payment?: { entity?: Entity }; order?: { entity?: Entity }; subscription?: { entity?: Entity & { status?: string } } } };
+  if (body.event?.startsWith("subscription.")) {
+    const sub = body.payload?.subscription?.entity;
+    const subNotes = sub?.notes && !Array.isArray(sub.notes) ? (sub.notes as Record<string, string>) : {};
+    if (!sub?.id || !subNotes.gym_id) return { ok: true as const, ignored: true };
+    try {
+      const { applySubscriptionEvent } = await import("./autopay");
+      await applySubscriptionEvent(subNotes.gym_id, sub.id, body.event, body.payload?.payment?.entity?.id ?? null);
+    } catch (err) {
+      logger.warn("autopay_webhook_not_applied", { event: body.event, error: (err as Error).message });
+    }
+    return { ok: true as const };
+  }
   const pay = body.payload?.payment?.entity;
   const ord = body.payload?.order?.entity;
   const notes = (o?: Entity) => (o?.notes && !Array.isArray(o.notes) ? (o.notes as Record<string, string>) : {});
@@ -357,12 +425,16 @@ export async function gymPayouts(tx: Tx, ctx: GymContext) {
   const names = new Map(
     (await tx.members.find({ _id: { $in: [...new Set(recent.map((r) => r.memberId))] } }, { projection: { fullName: 1 } }).toArray()).map((m) => [m._id, m.fullName]),
   );
-  const terms = onlineTerms();
+  const terms = gymFeeTerms(gym);
+  const autopayCount = await tx.autopays.countDocuments({ status: { $in: ["authenticated", "active", "pending"] } });
   return {
     payouts: gym.payouts ?? null,
+    autopayCount,
     gatewayReady: Boolean(paymentGateway()),
     terms,
     nextSettlement: settlementDateFor(today, terms.settlementDay),
+    trialEndsOn: terms.trialEndsOn,
+    inTrial: terms.inTrial,
     settlements: months.map((m) => ({
       settleOn: m._id,
       count: m.count,
@@ -430,9 +502,19 @@ export async function platformPayouts(s: SessionInfo) {
     // Platform-wide totals across gyms (reviewed escape hatch: platform console only).
     const rows = await tx
       .unscoped("onlineOrders")
-      .aggregate<{ _id: { gymId: string; settleOn: string }; count: number; gross: number; fee: number; share: number }>([
+      .aggregate<{ _id: { gymId: string; settleOn: string }; count: number; gross: number; fee: number; share: number; gatewayFee: number; transferErrors: number }>([
         { $match: { status: "paid" } },
-        { $group: { _id: { gymId: "$gymId", settleOn: "$settleOn" }, count: { $sum: 1 }, gross: { $sum: "$amountPaise" }, fee: { $sum: "$platformFeePaise" }, share: { $sum: "$gymSharePaise" } } },
+        {
+          $group: {
+            _id: { gymId: "$gymId", settleOn: "$settleOn" },
+            count: { $sum: 1 },
+            gross: { $sum: "$amountPaise" },
+            fee: { $sum: "$platformFeePaise" },
+            share: { $sum: "$gymSharePaise" },
+            gatewayFee: { $sum: { $ifNull: ["$gatewayFeePaise", 0] } },
+            transferErrors: { $sum: { $cond: [{ $ifNull: ["$transferError", false] }, 1, 0] } },
+          },
+        },
         { $sort: { "_id.settleOn": -1 } },
         { $limit: 500 },
       ])
@@ -453,6 +535,8 @@ export async function platformPayouts(s: SessionInfo) {
         grossPaise: r.gross,
         feePaise: r.fee,
         sharePaise: r.share,
+        gatewayFeePaise: r.gatewayFee,
+        transferErrors: r.transferErrors,
         status: r._id.settleOn <= today ? ("released" as const) : ("scheduled" as const),
       })),
     };

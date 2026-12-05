@@ -1,4 +1,4 @@
-import { CalendarClock, Landmark, Percent } from "lucide-react";
+import { CalendarClock, Landmark, Percent, Repeat } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
@@ -28,10 +28,21 @@ export default async function OnlinePaymentsPage() {
       <PageHeader
         eyebrow="Payments"
         title="Online payments"
-        description={`Members pay in the FITO app by UPI, card or net banking. FITO keeps ${terms.feePercent}% (Razorpay's charges included) and Razorpay pays the rest into your bank on the ${ordinal(terms.settlementDay)} of every month.`}
+        description={`Members pay in the FITO app by UPI, card or net banking, once or by autopay. They pay your price plus a ${terms.standardFeePercent}% FITO fee (Razorpay's charges included), and Razorpay pays your full price into your bank on the ${ordinal(terms.settlementDay)} of every month.`}
       />
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4">
+      {data.inTrial && (
+        <Card>
+          <CardBody className="text-sm">
+            <span className="font-medium">Free first month.</span>{" "}
+            <span className="text-ink-muted">
+              Until {formatDate(data.trialEndsOn)} members pay only your price, with no FITO fee; FITO covers Razorpay&apos;s charges. Autopay renewals always carry the {terms.standardFeePercent}% fee.
+            </span>
+          </CardBody>
+        </Card>
+      )}
+
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 sm:gap-4">
         <StatCard label="Status" value={active ? "On" : payouts?.status === "requested" ? "Requested" : payouts?.status === "paused" ? "Paused" : "Off"} icon={Landmark} tone={active ? "lime" : "default"} />
         <StatCard
           label="Next settlement"
@@ -39,7 +50,13 @@ export default async function OnlinePaymentsPage() {
           icon={CalendarClock}
           hint={`On ${formatDate(scheduled?.settleOn ?? data.nextSettlement)}`}
         />
-        <StatCard label="FITO fee" value={`${terms.feePercent}%`} icon={Percent} hint="Per online payment, gateway fee included" />
+        <StatCard
+          label="FITO fee"
+          value={data.inTrial ? "0%" : `${terms.standardFeePercent}%`}
+          icon={Percent}
+          hint={data.inTrial ? `Free until ${formatDate(data.trialEndsOn)}` : "Paid by the member, on top of your price"}
+        />
+        <StatCard label="On autopay" value={String(data.autopayCount)} icon={Repeat} hint="Members who renew by themselves" />
       </div>
 
       {!active && (
@@ -119,7 +136,7 @@ export default async function OnlinePaymentsPage() {
                     <Link href={`/members/${r.memberId}`} className="font-medium hover:underline">
                       {r.memberName}
                     </Link>
-                    <div className="text-[12.5px] text-ink-subtle">{r.purpose === "renewal" ? "Renewal" : "Dues"}</div>
+                    <div className="text-[12.5px] text-ink-subtle">{r.purpose === "renewal" ? "Renewal" : r.purpose === "autopay" ? "Autopay" : "Dues"}</div>
                   </TD>
                   <TD className="text-ink-muted">{formatDateTime(r.paidAt, ctx.gym.timezone)}</TD>
                   <TD className="tabular text-right">{formatINR(r.amountPaise)}</TD>

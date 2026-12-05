@@ -53,7 +53,8 @@ list with comments.
 | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` | for online payments | Keys of **FITO's** Razorpay account (Route enabled). Server only. See "Online payments" below. |
 | `RAZORPAY_WEBHOOK_SECRET` | for online payments | The secret you type when creating the Razorpay webhook. |
 | `PAYMENTS_PROVIDER` | optional | Leave unset: online payments turn on when the Razorpay keys are present. `off` forces them off. `fake` is for automated tests only; never in production. |
-| `PLATFORM_FEE_PERCENT` | optional | FITO's cut of each online payment, default `5` (Razorpay's own fee is paid out of it). |
+| `PLATFORM_FEE_PERCENT` | optional | FITO's fee, **added on top** of the gym's price, default `7` (₹500 → member pays ₹535). Razorpay's own fee is paid out of it. |
+| `TRIAL_DAYS` | optional | Free days from a gym's registration with no FITO fee on one-time payments, default `30`. |
 | `SETTLEMENT_DAY` | optional | Day of the month gyms are paid for the previous month's online payments, default `5`. |
 
 ## Step 1: Create the Atlas cluster
@@ -169,17 +170,37 @@ npm ci && npm run build
 
 ## Online payments (Razorpay Route)
 
-Members can pay dues and renew in the app. The money model:
+Members can pay dues and renew in the app, once or by autopay. The money model:
 
+* **The member pays the gym's price plus FITO's fee** (`PLATFORM_FEE_PERCENT`,
+  7% by default): a ₹500 plan costs the member ₹535. The gym's books show
+  ₹500.
 * **FITO's Razorpay account collects** each payment (UPI, card, net
-  banking). Every order carries a **Route transfer** of the gym's share
-  (95% with the default 5% fee) to the **gym's linked account**, marked
-  *on hold until* the gym's settlement day (the 5th of the next month by
-  default). Razorpay releases it to the gym's bank on that day. FITO itself
-  never holds gym money, which an aggregator licence would require.
-* FITO keeps the rest (5%). Razorpay's own fee (about 2%) is charged to
-  FITO's account from that, so FITO's margin is roughly 3%. Check your
-  Razorpay pricing, and GST on fees, with your accountant.
+  banking). Every order carries a **Route transfer** of the gym's full
+  price to the **gym's linked account**, marked *on hold until* the gym's
+  settlement day (the 5th of the next month by default). Razorpay releases
+  it to the gym's bank on that day. FITO itself never holds gym money,
+  which an aggregator licence would require.
+* FITO keeps the fee. Razorpay's own fee (about 2%) is charged to FITO's
+  account from it. Check your Razorpay pricing, and GST on fees, with your
+  accountant.
+* **Free first month:** for `TRIAL_DAYS` (30) days from a gym's
+  registration, one-time payments carry **no FITO fee** (₹500 → member pays
+  ₹500, gym gets ₹500). Razorpay's fee on those is charged to FITO's
+  account balance, so keep a balance there. Autopay charges always carry
+  the standard fee (the plan price at Razorpay is fixed).
+* **Autopay** uses Razorpay Subscriptions: the member approves a UPI
+  Autopay or card mandate once for a plan. The first charge is the day
+  after their current membership ends (or at once if none is running).
+  Each charge (`subscription.charged` webhook) adds a renewal membership,
+  records the payment and creates a Route transfer of the gym's price, on
+  hold until the settlement day. Members turn it off in **Pay online**; a
+  failed charge notifies them.
+* **Members who already paid by hand:** when an owner moves existing members
+  onto FITO, the member page shows **Already paid by hand?** until anything
+  is recorded for that member. The owner enters the plan and the date they
+  paid; the membership runs from that date, so they are not asked to pay
+  again. It works once per member.
 * A payment is recorded only after FITO checks the checkout signature
   **and** asks Razorpay that the payment is captured for that order and
   amount. The webhook completes payments whose browser was closed. A
@@ -193,7 +214,10 @@ Set up once:
    `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET`.
 3. **Settings → Webhooks → Add:** URL `https://<APP_URL>/api/v1/payments/webhook`,
    a secret (put it in `RAZORPAY_WEBHOOK_SECRET`), events `order.paid`,
-   `payment.captured` and `payment.failed`.
+   `payment.captured`, `payment.failed` and the `subscription.*` events
+   (`authenticated`, `activated`, `charged`, `pending`, `halted`,
+   `cancelled`, `completed`). Ask Razorpay to enable **Subscriptions** too
+   (for autopay).
 4. Redeploy.
 
 For each gym:

@@ -59,8 +59,13 @@ const schema = z.object({
   RAZORPAY_KEY_SECRET: optionalString,
   /** Secret set on the Razorpay webhook (Dashboard → Webhooks). */
   RAZORPAY_WEBHOOK_SECRET: optionalString,
-  /** FITO's total cut of each online payment, in percent (Razorpay's own fee is paid out of it). */
-  PLATFORM_FEE_PERCENT: z.coerce.number().min(0).max(50).default(5),
+  /**
+   * FITO's fee on each online payment, in percent, added on top of the gym's
+   * price (₹500 → member pays ₹535 at 7%). Razorpay's own fee is paid out of it.
+   */
+  PLATFORM_FEE_PERCENT: z.coerce.number().min(0).max(50).default(7),
+  /** Days from a gym's registration with no FITO fee on online payments (FITO absorbs Razorpay's fee). */
+  TRIAL_DAYS: z.coerce.number().int().min(0).max(365).default(30),
   /** Day of the month gyms are paid what members paid online the month before. */
   SETTLEMENT_DAY: z.coerce.number().int().min(1).max(28).default(5),
   EXERCISE_MEDIA_BASE_URL: z

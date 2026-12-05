@@ -33,8 +33,9 @@ optional: without a key the app works and hides them.
   **adding members by scanning the QR in their FITO app**, and the
   printable entrance and exit QR posters.
 * **Online payments:** members pay dues or renew in the app through
-  Razorpay Route. FITO keeps 5%; each gym's share is paid into its bank on
-  the 5th of the next month (see [Deployment](docs/DEPLOYMENT.md#online-payments-razorpay-route)).
+  Razorpay Route, once or by **autopay** (UPI Autopay / card mandate). They
+  pay the gym's price plus a 7% FITO fee (no fee in a gym's first 30 days);
+  the gym's full price is paid into its bank on the 5th of the next month (see [Deployment](docs/DEPLOYMENT.md#online-payments-razorpay-route)).
 * **Trainers** (dark theme): their assigned members, fitness profiles and
   health screening, AI or template workout plans they review and approve,
   nutrition guidance, the exercise library, equipment status and faults.

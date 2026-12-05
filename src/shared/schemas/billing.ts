@@ -107,3 +107,13 @@ export function priceBreakdown(opts: {
       : Math.max(0, opts.discountPaise ?? 0);
   return { price: opts.pricePaise, admission, subtotal, discount, total: subtotal - discount };
 }
+
+/** A member who already paid at the desk before the gym moved to FITO (first time only). */
+export const openingPaymentSchema = z.object({
+  planId: z.uuid({ error: "Choose a plan" }),
+  paidOn: isoDate,
+  amount: rupeesField("Amount"),
+  method: z.enum(RECORDABLE_METHODS),
+  reference: optionalText(120),
+});
+export type OpeningPaymentInput = z.input<typeof openingPaymentSchema>;

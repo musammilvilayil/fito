@@ -156,8 +156,13 @@ or a scripted AI model, this file says so.
   existing register entry (membership and history stay) or adds them as a
   new member. Their phone moves to the member app on its own.
 * **Pay online (Razorpay Route):** members pay dues or renew from **Pay
-  online**. FITO keeps 5% (Razorpay's fee included); the gym's 95% is held
-  in Razorpay and released to the gym's bank on the 5th of the next month.
+  online**, once or by **autopay** (Razorpay Subscriptions: UPI Autopay or
+  card mandate). They pay the gym's price plus a 7% FITO fee (₹500 → ₹535);
+  in a gym's first 30 days one-time payments carry no fee and FITO pays
+  Razorpay's fee. The gym's full price is held in Razorpay and released to
+  the gym's bank on the 5th of the next month.
+* **Already paid by hand (first time only):** the owner enters the date an
+  existing member paid at the desk; the membership runs from that date.
   Owners request it and see monthly settlements in **Payments → Online
   payments**; FITO platform admins link each gym's Razorpay account in
   **Platform console → Gym payouts**. Payments are recorded only after the
