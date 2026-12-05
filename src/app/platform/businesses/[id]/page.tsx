@@ -15,7 +15,7 @@ import { DecisionPanel } from "./decision-panel";
 
 export const metadata: Metadata = { title: "Business" };
 
-const when = (d: Date | null | undefined) => (d ? d.toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" }) : "–");
+const when = (d: Date | null | undefined) => (d ? d.toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" }) : "–");
 
 export default async function PlatformBusinessPage({ params }: { params: Promise<{ id: string }> }) {
   const session = await requirePlatformSession();

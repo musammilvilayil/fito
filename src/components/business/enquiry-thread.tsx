@@ -10,7 +10,7 @@ import { cn } from "@/lib/cn";
 
 export type ThreadMessage = { from: "member" | "partner"; text: string; at: string };
 
-const time = (iso: string) => new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+const time = (iso: string) => new Date(iso).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 
 /** The conversation under an enquiry, from either side, with a reply box when it's still open. */
 export function EnquiryThread({

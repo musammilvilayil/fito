@@ -26,7 +26,7 @@ export type DoorScanResult =
 
 export type DoorScanState = { kind: "busy" } | { kind: "ok"; result: DoorScanResult } | { kind: "error"; code: string; status: number; message: string };
 
-const time = (iso: string) => new Date(iso).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
+const time = (iso: string) => new Date(iso).toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit" });
 
 function duration(minutes: number) {
   if (minutes < 60) return `${minutes} min`;

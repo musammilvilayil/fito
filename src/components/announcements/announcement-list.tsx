@@ -21,7 +21,7 @@ export type AnnouncementItem = {
   expiresAt: string | null;
 };
 
-const when = (iso: string) => new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+const when = (iso: string) => new Date(iso).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short" });
 
 /** Announcements, with pin/remove controls for people who can manage them. */
 export function AnnouncementList({ items, canManage, compact = false }: { items: AnnouncementItem[]; canManage: boolean; compact?: boolean }) {

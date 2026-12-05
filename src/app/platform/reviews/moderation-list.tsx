@@ -38,7 +38,7 @@ export function ModerationList({ reviews }: { reviews: Review[] }) {
               {r.status === "hidden" && <Badge>Hidden</Badge>}
             </div>
             <p className="text-[12.5px] text-ink-subtle">
-              by {r.userName} · {new Date(r.createdAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}
+              by {r.userName} · {new Date(r.createdAt).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", year: "numeric" })}
             </p>
             <p className="mt-1 whitespace-pre-wrap text-ink-muted">{r.text ?? "(No written review, rating only)"}</p>
           </div>

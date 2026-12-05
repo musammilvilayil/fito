@@ -118,7 +118,7 @@ export default async function PartnerHome() {
                     <span className="block truncate text-[12.5px] text-ink-muted">{e.serviceTitle ? `${e.serviceTitle} · ` : ""}{e.message}</span>
                   </span>
                   <time className="shrink-0 text-[12px] text-ink-subtle" dateTime={e.createdAt.toISOString()}>
-                    {e.createdAt.toLocaleDateString("en-IN", { day: "numeric", month: "short" })}
+                    {e.createdAt.toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short" })}
                   </time>
                 </Link>
               </li>

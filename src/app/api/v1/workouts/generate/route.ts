@@ -7,7 +7,7 @@ import { generatePlan } from "@/server/modules/workouts/service";
 export const maxDuration = 180;
 
 /**
- * Creates a plan for review: `mode` = "ai" (Claude, validated, template
+ * Creates a plan for review: `mode` = "ai" (Gemini, validated, template
  * fallback), "template" (rule-based) or "blank". Never activates a plan.
  */
 export const POST = route({ auth: "gym", permission: "workouts.manage", body: generatePlanSchema }, async ({ ctx, body }) =>

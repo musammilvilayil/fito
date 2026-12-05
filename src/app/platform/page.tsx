@@ -62,7 +62,7 @@ export default async function PlatformHome() {
                 <li key={a._id} className="flex items-center gap-3 px-5 py-2.5">
                   <span className="flex-1">{ACTION_LABELS[a.action] ?? a.action}</span>
                   <time className="shrink-0 text-[12px] text-ink-subtle" dateTime={a.createdAt.toISOString()}>
-                    {a.createdAt.toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}
+                    {a.createdAt.toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}
                   </time>
                 </li>
               ))}

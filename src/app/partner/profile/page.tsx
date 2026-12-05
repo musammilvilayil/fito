@@ -10,7 +10,7 @@ import { VerificationForm } from "./verification-form";
 
 export const metadata: Metadata = { title: "Profile & verification" };
 
-const day = (d: Date | null) => (d ? d.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : null);
+const day = (d: Date | null) => (d ? d.toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", year: "numeric" }) : null);
 
 export default async function PartnerProfilePage() {
   const { business: b, services } = await requireMyBusiness();

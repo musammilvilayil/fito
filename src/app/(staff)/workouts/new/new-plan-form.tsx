@@ -43,7 +43,7 @@ export function NewPlanForm({
 
   const options = [
     ...(canUseAi
-      ? [{ key: "ai" as const, icon: Sparkles, title: "Draft with AI", body: aiConfigured ? `Claude drafts a plan from the profile and your exercise library. ${aiLeft} left this month.` : "AI isn't configured yet; FITO will use a template instead." }]
+      ? [{ key: "ai" as const, icon: Sparkles, title: "Draft with AI", body: aiConfigured ? `AI drafts a plan from the profile and your exercise library. ${aiLeft} left this month.` : "AI isn't configured yet; FITO will use a template instead." }]
       : []),
     { key: "template" as const, icon: LayoutTemplate, title: "Start from a template", body: "A rule-based split matched to goal, level, days and limitations." },
     { key: "blank" as const, icon: FileText, title: "Build from scratch", body: "An empty plan you fill in yourself." },

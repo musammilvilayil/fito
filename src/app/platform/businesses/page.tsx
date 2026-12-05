@@ -51,7 +51,7 @@ export default async function PlatformBusinessesPage({ searchParams }: { searchP
                   <span className="block truncate font-medium">{b.businessName}</span>
                   <span className="block truncate text-[12.5px] text-ink-muted">
                     {BUSINESS_CATEGORY_LABELS[b.category]} · {b.city}
-                    {b.verification.submittedAt ? ` · sent ${b.verification.submittedAt.toLocaleDateString("en-IN", { day: "numeric", month: "short" })}` : ""}
+                    {b.verification.submittedAt ? ` · sent ${b.verification.submittedAt.toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short" })}` : ""}
                   </span>
                 </span>
                 <Badge tone={BUSINESS_STATUS_TONES[b.status]}>{BUSINESS_STATUS_LABELS[b.status]}</Badge>

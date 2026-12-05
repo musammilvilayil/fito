@@ -71,7 +71,7 @@ export default async function ProviderPage({ params }: { params: Promise<{ id: s
               Website <ExternalLink className="size-3.5" />
             </a>
           )}
-          {b.verifiedAt && <p className="text-[12.5px] text-ink-subtle">Verified by FITO on {b.verifiedAt.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}</p>}
+          {b.verifiedAt && <p className="text-[12.5px] text-ink-subtle">Verified by FITO on {b.verifiedAt.toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", year: "numeric" })}</p>}
         </CardBody>
       </Card>
 
@@ -102,7 +102,7 @@ export default async function ProviderPage({ params }: { params: Promise<{ id: s
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-medium">{r.mine ? "You" : r.userName}</span>
                   <Stars rating={r.rating} />
-                  <span className="text-[12px] text-ink-subtle">{r.createdAt.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}</span>
+                  <span className="text-[12px] text-ink-subtle">{r.createdAt.toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", year: "numeric" })}</span>
                 </div>
                 {r.text && <p className="mt-1 whitespace-pre-wrap text-ink-muted">{r.text}</p>}
               </li>

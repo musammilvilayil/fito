@@ -36,7 +36,7 @@ export function ReviewList({ reviews }: { reviews: Review[] }) {
             <div className="flex flex-wrap items-center gap-2 text-sm">
               <span className="font-medium">{r.userName}</span>
               <Stars rating={r.rating} />
-              <span className="text-[12px] text-ink-subtle">{new Date(r.createdAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}</span>
+              <span className="text-[12px] text-ink-subtle">{new Date(r.createdAt).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", year: "numeric" })}</span>
               {r.status === "hidden" && <Badge>Hidden by FITO</Badge>}
               {r.reported && <Badge tone="warning">Reported</Badge>}
             </div>

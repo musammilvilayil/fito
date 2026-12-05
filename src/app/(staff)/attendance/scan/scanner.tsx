@@ -265,7 +265,7 @@ export function Scanner({ canOverride }: { canOverride: boolean }) {
                   )}
                 </span>
                 <span className="tabular text-[12px] text-ink-subtle">
-                  {new Date(h.at).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}
+                  {new Date(h.at).toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit" })}
                 </span>
               </li>
             ))}

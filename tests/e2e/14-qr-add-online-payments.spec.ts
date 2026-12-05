@@ -55,7 +55,7 @@ test("the desk adds a member by scanning their FITO QR, and the member pays dues
   await withE2eDb((db) => db.collection("users").updateOne({ phone: { $regex: owner.phone.slice(-10) + "$" } }, { $set: { isPlatformAdmin: true } }));
   await page.goto("/platform/payouts");
   await page.getByLabel(`Razorpay linked account for ${gymName}`).fill("acc_TestAccount1234");
-  await page.getByRole("button", { name: "Activate" }).click();
+  await page.getByRole("listitem").filter({ hasText: gymName }).getByRole("button", { name: "Activate" }).click();
   await expect(page.getByText(`Online payments on for ${gymName}`)).toBeVisible();
 
   // The member pays the dues online (test gateway).
