@@ -132,7 +132,12 @@ picked up automatically).
 
 1. In Netlify: **Add new site → Import an existing project → GitHub →
    fito**, branch `main`. Or deploy from your computer with the Netlify CLI:
-   `netlify link`, then `netlify deploy --prod`.
+   `netlify link`, then `netlify deploy --build --prod` (builds and uploads
+   in one step). If you build separately (`netlify build`), upload with
+   `netlify deploy --no-build --prod --dir .netlify/static`: the Next.js
+   runtime puts the files to serve in `.netlify/static`. Uploading `.next`
+   instead leaves every `/_next/static/...` file missing (404, and the
+   browser refuses the CSS/JS as `text/plain`).
 2. **Site configuration → Environment variables:** add `MONGODB_URI`
    (secret) and the others above. `APP_URL` must be the site's own address
    (for example `https://fito-gym.netlify.app`).
