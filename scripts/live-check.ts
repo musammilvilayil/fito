@@ -363,7 +363,7 @@ async function main() {
   }, () => trainer);
   await step("Trainer: new workout plan from a template, edit with a safety note, approve", async () => {
     await trainer.getByRole("link", { name: "New plan" }).click();
-    await trainer.getByRole("button", { name: /Start from a template/ }).click();
+    await trainer.getByRole("radio", { name: /Start from a template/ }).click();
     await trainer.getByRole("button", { name: "Create draft for review" }).click();
     await expect(trainer).toHaveURL(/\/workouts\/[0-9a-f-]{36}$/);
     await expect(trainer.getByText("Needs review").first()).toBeVisible();
