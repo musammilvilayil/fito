@@ -48,6 +48,7 @@ Patterns:
 - `eyebrow` utility: 11.5px uppercase, 0.18em tracking, lime, with a 28px rule before it. Used above page titles, hero headings and section numbers ("01 · For gym owners").
 - Page header: eyebrow, display title (30/40px bold), description, then a hairline rule.
 - Stat cards: uppercase tracked label, display-face number.
+- Member app pages: eyebrow ("Your plan", "Train together"...), display title (32/38px bold), short muted description. Read-only detail lists are hairline rows with an uppercase label on the left and the value on the right. The header shows the gym name and a short "Demo" badge on phones; on desktop the active tab is a lime pill.
 - Buttons are pills. The screen's main call to action carries an `ArrowChip` (a round chip with an up-right arrow that turns on hover), as on GrowXpace.
 - Landing and sign-in use an editorial layout: a faint square grid (`grid-lines`), a single soft accent glow behind the hero, a lime marquee of capabilities, numbered chapters with hairline lists, and a split sign-in screen.
 

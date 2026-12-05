@@ -13,7 +13,8 @@ export default async function MemberProgressPage({ searchParams }: PageProps<"/m
   const entries = await inGym(ctx, (tx) => listProgress(tx, ctx, ctx.memberId));
   return (
     <>
-      <h1 className="mb-1 text-[22px] font-semibold tracking-tight">Progress</h1>
+      <div className="eyebrow mb-3">Your numbers</div>
+      <h1 className="mb-1 font-display text-[32px] font-bold leading-[1.02] tracking-[-0.04em] sm:text-[38px]">Progress</h1>
       <p className="mb-5 text-sm text-ink-muted">Track your weight and measurements. Your trainer can see these too.</p>
       <ProgressView memberId={ctx.memberId} entries={entries} today={gymToday(ctx)} selfUserId={ctx.user.id} openAdd={openAdd} />
     </>

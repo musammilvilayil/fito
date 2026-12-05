@@ -31,8 +31,8 @@ export default async function ProviderPage({ params }: { params: Promise<{ id: s
         <ArrowLeft className="size-4" /> Discover
       </Link>
       <div>
-        <p className="text-[12px] font-medium uppercase tracking-[0.12em] text-lime">{BUSINESS_CATEGORY_LABELS[b.category]}</p>
-        <h1 className="mt-1 flex items-center gap-2 text-[24px] font-semibold tracking-tight">
+        <p className="eyebrow">{BUSINESS_CATEGORY_LABELS[b.category]}</p>
+        <h1 className="mt-3 flex items-center gap-2 font-display text-[32px] font-bold leading-[1.02] tracking-[-0.04em] sm:text-[38px]">
           {b.businessName}
           <BadgeCheck className="size-5 shrink-0 text-lime" aria-label="Verified by FITO" />
         </h1>

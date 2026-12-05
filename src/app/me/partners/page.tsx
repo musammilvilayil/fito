@@ -20,10 +20,11 @@ export default async function PartnersPage() {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-[22px] font-semibold tracking-tight">Workout partners</h1>
+        <div className="eyebrow mb-3">Train together</div>
+        <h1 className="font-display text-[32px] font-bold leading-[1.02] tracking-[-0.04em] sm:text-[38px]">Workout partners</h1>
         <p className="mt-1 text-sm text-ink-muted">Train with people from your gym. You decide what each partner sees, and your records stay your own.</p>
       </div>
-      <LinkTabs tabs={PARTNER_TABS} className="mb-0" />
+      <LinkTabs tabs={PARTNER_TABS} className="mb-5 mt-1" />
       <PartnerHub
         partners={links.partners.map(shape)}
         sessions={links.sessions.map(shape)}

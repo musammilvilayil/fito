@@ -34,7 +34,8 @@ export default async function NutritionPage({ searchParams }: { searchParams: Pr
       </Link>
       <div className="flex flex-wrap items-end justify-between gap-3 px-1">
         <div>
-          <h1 className="text-[24px] font-semibold tracking-tight">Nutrition</h1>
+          <div className="eyebrow mb-3">Food & guidance</div>
+          <h1 className="font-display text-[32px] font-bold leading-[1.02] tracking-[-0.04em] sm:text-[38px]">Nutrition</h1>
           <p className="text-sm text-ink-muted">{plan ? `Guidance from ${plan.trainerName}, and what you've eaten.` : "Log what you eat. Your trainer can add guidance."}</p>
         </div>
         <AddFood day={day} aiAvailable={data.aiAvailable} />

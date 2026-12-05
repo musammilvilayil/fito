@@ -42,7 +42,8 @@ export default async function MemberProfilePage() {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-[22px] font-semibold tracking-tight">{member.fullName}</h1>
+        <div className="eyebrow mb-3">Your profile</div>
+        <h1 className="font-display text-[32px] font-bold leading-[1.02] tracking-[-0.04em] sm:text-[38px]">{member.fullName}</h1>
         <p className="text-sm text-ink-muted">
           {member.memberCode} · member since {formatDate(member.joinedOn)}
         </p>
@@ -51,7 +52,7 @@ export default async function MemberProfilePage() {
       <Card>
         <CardHeader title="Your details" />
         <CardBody>
-          <dl className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
+          <dl className="-my-1 grid grid-cols-1 text-sm sm:grid-cols-2 sm:gap-x-8">
             <Item label="Phone" value={member.phone ? formatPhone(member.phone) : null} />
             <Item label="Email" value={member.email} />
             <Item label="Date of birth" value={member.dateOfBirth ? formatDate(member.dateOfBirth) : null} />
@@ -159,9 +160,9 @@ export default async function MemberProfilePage() {
 
 function Item({ label, value }: { label: string; value: string | null }) {
   return (
-    <div className="min-w-0">
-      <dt className="text-[12.5px] text-ink-subtle">{label}</dt>
-      <dd className="truncate">{value ?? "—"}</dd>
+    <div className="flex min-w-0 items-baseline justify-between gap-4 border-b border-line py-3">
+      <dt className="shrink-0 text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-subtle">{label}</dt>
+      <dd className="min-w-0 truncate text-right font-medium">{value ?? "—"}</dd>
     </div>
   );
 }

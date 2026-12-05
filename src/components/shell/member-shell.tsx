@@ -70,11 +70,12 @@ export function MemberShell({
   return (
     <ThemeScope theme="dark" className="pb-[calc(84px+env(safe-area-inset-bottom))] md:pb-10">
       <OfflineBanner />
-      <header className="sticky top-0 z-30 border-b border-line bg-canvas/95">
-        <div className="mx-auto flex h-14 max-w-3xl items-center gap-3 px-4">
+      <header className="sticky top-0 z-30 border-b border-line bg-canvas">
+        <div className="mx-auto flex h-16 max-w-3xl items-center gap-3 px-4 sm:px-6">
           <Logo href="/me" size="sm" />
           <span className="min-w-0 flex-1 truncate border-l border-line pl-3 text-[13px] text-ink-muted">{gymName}</span>
-          {demo && <DemoBadge />}
+          {demo && <DemoBadge short className="sm:hidden" />}
+          {demo && <DemoBadge className="hidden sm:inline-flex" />}
           {askAvailable && (
             <Link
               href="/me/assistant"
@@ -135,7 +136,7 @@ export function MemberShell({
             </MenuItem>
           </Menu>
         </div>
-        <nav aria-label="Member" className="mx-auto hidden max-w-3xl gap-1 px-4 pb-2.5 md:flex">
+        <nav aria-label="Member" className="mx-auto hidden max-w-3xl gap-1.5 px-6 pb-3 md:flex">
           {TABS.map((t) => (
             <Link
               key={t.href}
@@ -143,7 +144,7 @@ export function MemberShell({
               aria-current={isActive(t) ? "page" : undefined}
               className={cn(
                 "rounded-full px-4 py-1.5 text-[13.5px] font-medium transition-colors",
-                isActive(t) ? "bg-raised text-ink" : "text-ink-muted hover:bg-hover hover:text-ink",
+                isActive(t) ? "bg-lime font-semibold text-lime-ink" : "text-ink-muted hover:bg-hover hover:text-ink",
               )}
             >
               {t.label}
@@ -152,11 +153,11 @@ export function MemberShell({
         </nav>
       </header>
 
-      <main className="mx-auto w-full max-w-3xl px-4 py-5 sm:py-7">{children}</main>
+      <main className="mx-auto w-full max-w-3xl px-4 py-6 sm:px-6 sm:py-10">{children}</main>
 
       <nav
         aria-label="Member tabs"
-        className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] md:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-canvas pb-[env(safe-area-inset-bottom)] md:hidden"
       >
         <ul className="mx-auto grid max-w-md grid-cols-5 px-1.5 pt-1.5 pb-1">
           {TABS.map((t) => {

@@ -23,7 +23,8 @@ export default async function TransferPage() {
         <ChevronLeft className="size-4" /> Profile
       </Link>
       <div>
-        <h1 className="text-[22px] font-semibold tracking-tight">Move to another gym</h1>
+        <div className="eyebrow mb-3">Gym transfer</div>
+        <h1 className="font-display text-[32px] font-bold leading-[1.02] tracking-[-0.04em] sm:text-[38px]">Move to another gym</h1>
         <p className="mt-1 text-sm text-ink-muted">
           Your FITO account belongs to one gym at a time. A transfer moves it from {ctx.gym.name} to a new gym once both gyms agree and you choose what to share.
         </p>

@@ -35,10 +35,11 @@ export default async function DiscoverPage({ searchParams }: { searchParams: Pro
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-[22px] font-semibold tracking-tight">Discover</h1>
+        <div className="eyebrow mb-3">Verified by FITO</div>
+        <h1 className="font-display text-[32px] font-bold leading-[1.02] tracking-[-0.04em] sm:text-[38px]">Discover</h1>
         <p className="mt-1 text-sm text-ink-muted">Nutritionists, physiotherapists, coaches and services checked by FITO.</p>
       </div>
-      <LinkTabs tabs={DISCOVER_TABS} className="mb-0" />
+      <LinkTabs tabs={DISCOVER_TABS} className="mb-5 mt-1" />
       <Suspense>
         <SearchInput placeholder="Search by name, area or speciality" />
       </Suspense>

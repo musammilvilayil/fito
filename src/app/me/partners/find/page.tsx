@@ -14,10 +14,11 @@ export default async function FindPartnersPage() {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-[22px] font-semibold tracking-tight">Workout partners</h1>
+        <div className="eyebrow mb-3">Find partners</div>
+        <h1 className="font-display text-[32px] font-bold leading-[1.02] tracking-[-0.04em] sm:text-[38px]">Workout partners</h1>
         <p className="mt-1 text-sm text-ink-muted">Members of {ctx.gym.name} who are open to training together.</p>
       </div>
-      <LinkTabs tabs={PARTNER_TABS} className="mb-0" />
+      <LinkTabs tabs={PARTNER_TABS} className="mb-5 mt-1" />
       <PartnerFinder prefs={prefs} blocked={blocked.map((b) => ({ memberId: b.memberId, name: b.name }))} />
     </div>
   );

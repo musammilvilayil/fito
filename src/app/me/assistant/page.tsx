@@ -12,7 +12,8 @@ export default async function MemberAssistantPage() {
   const availability = assistantAvailability(ctx);
   return (
     <>
-      <h1 className="mb-1 text-[22px] font-semibold tracking-tight">Ask FITO</h1>
+      <div className="eyebrow mb-3">Assistant</div>
+      <h1 className="mb-1 font-display text-[32px] font-bold leading-[1.02] tracking-[-0.04em] sm:text-[38px]">Ask FITO</h1>
       <p className="mb-5 text-sm text-ink-muted">Your fitness assistant for workouts, your membership and the gym.</p>
       <AssistantChat
         variant="member"

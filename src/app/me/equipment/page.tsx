@@ -25,7 +25,8 @@ export default async function MemberEquipmentPage() {
         <ArrowLeft className="size-4" /> Home
       </Link>
       <div className="px-1">
-        <h1 className="text-[24px] font-semibold tracking-tight">Equipment at {ctx.gym.name}</h1>
+        <div className="eyebrow mb-3">Gym floor</div>
+        <h1 className="font-display text-[32px] font-bold leading-[1.02] tracking-[-0.04em] sm:text-[38px]">Equipment at {ctx.gym.name}</h1>
         <p className="text-sm text-ink-muted">
           {list.items.length ? `Live status of ${plural(list.items.length, "kind")} of equipment. Queue for a machine once you've checked in.` : "The gym hasn't listed its equipment yet."}
         </p>

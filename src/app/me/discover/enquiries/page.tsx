@@ -14,10 +14,11 @@ export default async function MyEnquiriesPage() {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-[22px] font-semibold tracking-tight">Discover</h1>
+        <div className="eyebrow mb-3">Your enquiries</div>
+        <h1 className="font-display text-[32px] font-bold leading-[1.02] tracking-[-0.04em] sm:text-[38px]">Discover</h1>
         <p className="mt-1 text-sm text-ink-muted">Your conversations with providers. Arrange times and payment with them directly.</p>
       </div>
-      <LinkTabs tabs={DISCOVER_TABS} className="mb-0" />
+      <LinkTabs tabs={DISCOVER_TABS} className="mb-5 mt-1" />
       <MyEnquiries
         enquiries={rows.map((e) => ({
           id: e._id,
