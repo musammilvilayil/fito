@@ -48,6 +48,21 @@ const schema = z.object({
   ASSISTANT_MONTHLY_MESSAGES_DEFAULT: z.coerce.number().int().positive().default(300),
   /** Food-photo estimates per member per day. */
   FOOD_ESTIMATES_DAILY_LIMIT: z.coerce.number().int().positive().default(15),
+  /**
+   * Online payments (members pay in the app). razorpay = Razorpay Route:
+   * FITO's Razorpay account collects, and each gym's share goes to its
+   * linked account, held until the monthly settlement day. fake = scripted
+   * stand-in for automated tests only. Off when unset.
+   */
+  PAYMENTS_PROVIDER: z.enum(["razorpay", "fake", "off"]).optional(),
+  RAZORPAY_KEY_ID: optionalString,
+  RAZORPAY_KEY_SECRET: optionalString,
+  /** Secret set on the Razorpay webhook (Dashboard → Webhooks). */
+  RAZORPAY_WEBHOOK_SECRET: optionalString,
+  /** FITO's total cut of each online payment, in percent (Razorpay's own fee is paid out of it). */
+  PLATFORM_FEE_PERCENT: z.coerce.number().min(0).max(50).default(5),
+  /** Day of the month gyms are paid what members paid online the month before. */
+  SETTLEMENT_DAY: z.coerce.number().int().min(1).max(28).default(5),
   EXERCISE_MEDIA_BASE_URL: z
     .string()
     .url()

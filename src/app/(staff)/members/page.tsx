@@ -1,4 +1,4 @@
-import { FileSpreadsheet, ShieldAlert, UserPlus, Users } from "lucide-react";
+import { FileSpreadsheet, QrCode, ShieldAlert, UserPlus, Users } from "lucide-react";
 import { BATCHES, BATCH_LABELS } from "@/shared/batches";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -78,6 +78,11 @@ export default async function MembersPage({ searchParams }: PageProps<"/members"
                   </Link>
                 </Button>
               )}
+              <Button asChild variant="secondary">
+                <Link href="/members/scan">
+                  <QrCode /> Add by QR
+                </Link>
+              </Button>
               <Button asChild>
                 <Link href="/members/new">
                   <UserPlus /> Add member

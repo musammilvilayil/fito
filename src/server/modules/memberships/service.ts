@@ -72,6 +72,15 @@ function parseDiscount(input: z.output<typeof sellMembershipSchema>) {
  */
 export async function sellMembership(tx: Tx, ctx: GymContext, input: z.output<typeof sellMembershipSchema>) {
   requirePermission(ctx, "memberships.manage");
+  return createMembership(tx, ctx, input);
+}
+
+/**
+ * Creates a membership (and optional payment). Callers check who may do
+ * this: staff through sellMembership, a member's own online renewal once
+ * the gateway confirmed the payment.
+ */
+export async function createMembership(tx: Tx, ctx: GymContext, input: z.output<typeof sellMembershipSchema>) {
   const member = await getMember(tx, ctx, input.memberId);
   if (member.status === "inactive") throw badRequest("Reactivate this member before selling a membership.");
   const plan = await getPlan(tx, ctx, input.planId);

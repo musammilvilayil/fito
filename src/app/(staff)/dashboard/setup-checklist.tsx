@@ -32,11 +32,27 @@ export function SetupChecklist({
       show: canManageGym,
     },
     {
+      done: status.equipment > 0,
+      title: "List your equipment",
+      description: "Machines and stations, so members can see what's free and queue for it.",
+      href: "/equipment",
+      cta: "Add equipment",
+      show: canManageGym,
+    },
+    {
       done: status.members > 0,
       title: "Add your members",
       description: "Import your existing register from Excel, or add members one by one.",
       href: "/members/import",
       cta: "Import members",
+      show: canManageGym,
+    },
+    {
+      done: status.linkedMembers > 0,
+      title: "Get members on the app",
+      description: "Send each member their invite link, or scan the QR in their FITO app at the desk.",
+      href: "/members/scan",
+      cta: "Add by QR",
       show: canManageGym,
     },
     {
@@ -46,6 +62,17 @@ export function SetupChecklist({
       href: "/settings/staff",
       cta: "Invite staff",
       show: canManageStaff,
+    },
+    {
+      done: status.payouts === "active",
+      title: status.payouts === "requested" ? "Online payments: FITO is setting it up" : "Take payments online",
+      description:
+        status.payouts === "requested"
+          ? "We'll call you to finish the bank KYC with Razorpay."
+          : "Members pay dues and renew in the app; you're paid monthly into your bank.",
+      href: "/payments/online",
+      cta: status.payouts === "requested" ? "View" : "Switch on",
+      show: canManageGym,
     },
   ].filter((s) => s.show);
 

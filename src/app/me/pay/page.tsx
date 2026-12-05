@@ -1,0 +1,31 @@
+import type { Metadata } from "next";
+import { inGym } from "@/server/auth/context";
+import { requireMemberContext } from "@/server/auth/page";
+import { memberPayOptions } from "@/server/modules/payments/online";
+import { PayOnline } from "./pay-online";
+
+export const metadata: Metadata = { title: "Pay online" };
+
+export default async function PayPage() {
+  const ctx = await requireMemberContext();
+  const options = await inGym(ctx, (tx) => memberPayOptions(tx, ctx));
+  return (
+    <div className="space-y-5">
+      <div>
+        <div className="eyebrow mb-3">Payments</div>
+        <h1 className="font-display text-[32px] font-bold leading-[1.02] tracking-[-0.04em] sm:text-[38px]">Pay online</h1>
+        <p className="mt-1 text-sm text-ink-muted">
+          {options.enabled
+            ? `Pay ${options.gymName} by UPI, card or net banking. Your receipt appears straight away.`
+            : `${options.gymName} doesn't take online payments yet. Please pay at the front desk.`}
+        </p>
+      </div>
+      <PayOnline
+        enabled={options.enabled}
+        dues={options.dues}
+        renewals={options.renewals.map((r) => ({ ...r }))}
+        recent={options.recent.map((r) => ({ ...r, paidAt: r.paidAt ? r.paidAt.toISOString() : null }))}
+      />
+    </div>
+  );
+}

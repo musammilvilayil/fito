@@ -3,6 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getSession, homePathFor } from "@/server/auth/page";
 import { AuthCard } from "../auth-card";
+import { AccountQr } from "./account-qr";
 import { SignOutButton } from "./sign-out-button";
 
 export const metadata: Metadata = { title: "No gym yet" };
@@ -16,9 +17,10 @@ export default async function WelcomePage() {
   return (
     <AuthCard
       title={`Hi ${session.user.fullName.split(" ")[0]}`}
-      subtitle="Your account isn't linked to a gym yet. Find your gym and join it, or open the invite link your gym sent you."
+      subtitle="Your account isn't linked to a gym yet. Show your QR at the front desk, find your gym and join it, or open the invite link your gym sent you."
     >
       <div className="space-y-3">
+        <AccountQr />
         <Link href="/join" className="flex h-12 w-full items-center justify-center rounded-xl bg-lime text-[15px] font-medium text-lime-ink hover:bg-lime-hover">
           Find your gym
         </Link>

@@ -1,0 +1,14 @@
+# Netlify builds the Next.js app with its built-in Next.js runtime (OpenNext).
+# Secrets (MONGODB_URI, GEMINI_API_KEY, RAZORPAY_*) are set in the Netlify UI:
+# Site configuration → Environment variables. Never commit them.
+[build]
+  command = "npm run build"
+  publish = ".next"
+
+[build.environment]
+  NODE_VERSION = "22"
+  NEXT_TELEMETRY_DISABLED = "1"
+
+[functions]
+  # Receipt PDFs embed these fonts.
+  included_files = ["assets/fonts/**"]

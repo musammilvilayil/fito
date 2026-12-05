@@ -17,8 +17,8 @@ export default defineConfig({
   ],
   // Runs against a production build: `npm run build` first. AI features use
   // the scripted test model (no API calls); start a reused server the same way:
-  // AI_PROVIDER=fake npm run start
+  // AI_PROVIDER=fake PAYMENTS_PROVIDER=fake npm run start
   webServer: process.env.E2E_BASE_URL
     ? undefined
-    : { command: "npm run start", url: baseURL, reuseExistingServer: true, timeout: 60_000, env: { AI_PROVIDER: "fake" } },
+    : { command: "npm run start", url: baseURL, reuseExistingServer: true, timeout: 60_000, env: { AI_PROVIDER: "fake", PAYMENTS_PROVIDER: "fake" } },
 });

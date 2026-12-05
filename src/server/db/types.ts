@@ -47,6 +47,9 @@ export type UserDoc = Timestamps & {
   isPlatformAdmin: boolean;
   lastLoginAt: Date | null;
   notificationPrefs?: NotificationPrefs;
+  /** Hash of the short-lived code in the person's "add me to your gym" QR. */
+  linkCodeHash?: string | null;
+  linkCodeExpiresAt?: Date | null;
 };
 
 export type SessionDoc = {
@@ -124,6 +127,20 @@ export type GymDoc = Timestamps & {
   /** Printed QR codes members scan at the entrance (check in) and exit (check out). */
   entranceToken: string | null;
   exitToken: string | null;
+  /** Online payments (Razorpay Route linked account), set by FITO platform admins. */
+  payouts?: GymPayouts | null;
+};
+
+export type GymPayouts = {
+  /** "requested" by the owner; "active" once FITO linked a Razorpay account; "paused" by FITO. */
+  status: "requested" | "active" | "paused";
+  razorpayAccountId: string | null;
+  requestedAt: Date | null;
+  requestedByUserId: string | null;
+  /** Contact details the owner left for the FITO team (no bank details are stored in FITO). */
+  contactNote: string | null;
+  activatedAt: Date | null;
+  updatedByUserId: string | null;
 };
 
 export type GymStaffDoc = Timestamps & {
@@ -762,6 +779,39 @@ export type PartnerReviewDoc = {
   createdAt: Date;
 };
 
+/* ------------------------------------------------------- online orders */
+
+/**
+ * A member paying online. The gym's share is transferred to its Razorpay
+ * linked account and held until `settleOn` (the monthly settlement day).
+ */
+export type OnlineOrderDoc = {
+  _id: string;
+  gymId: string;
+  memberId: string;
+  userId: string;
+  purpose: "dues" | "renewal";
+  /** Dues: the membership being paid. Renewal: the membership created once paid. */
+  membershipId: string | null;
+  planId: string | null;
+  amountPaise: number;
+  platformFeePaise: number;
+  gymSharePaise: number;
+  feePercent: number;
+  gateway: "razorpay" | "fake";
+  gatewayOrderId: string;
+  linkedAccountId: string;
+  status: "created" | "paid" | "failed";
+  gatewayPaymentId: string | null;
+  paymentId: string | null;
+  transferId: string | null;
+  /** Gym-local date the gym's share is released. */
+  settleOn: ISODate;
+  failureReason: string | null;
+  createdAt: Date;
+  paidAt: Date | null;
+};
+
 /* ------------------------------------------------------------ registry */
 
 export type Docs = {
@@ -799,6 +849,7 @@ export type Docs = {
   partnerBlocks: PartnerBlockDoc;
   partnerReports: PartnerReportDoc;
   partnerCheers: PartnerCheerDoc;
+  onlineOrders: OnlineOrderDoc;
   gymTransfers: GymTransferDoc;
   businessPartners: BusinessPartnerDoc;
   partnerServices: PartnerServiceDoc;
@@ -852,6 +903,7 @@ export const COLLECTION_SCOPES: Record<CollectionName, "gym" | "gymUser" | "libr
   partnerBlocks: "gym",
   partnerReports: "gym",
   partnerCheers: "gym",
+  onlineOrders: "gym",
   gymTransfers: "global",
   businessPartners: "global",
   partnerServices: "global",

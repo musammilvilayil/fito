@@ -12,6 +12,7 @@ export default async function PlatformLayout({ children }: { children: React.Rea
     { href: "/platform", label: "Overview", exact: true },
     { href: "/platform/businesses", label: "Business verification", badge: overview.businesses.pending_review ?? 0 },
     { href: "/platform/reviews", label: "Reported reviews", badge: overview.reportedReviews },
+    { href: "/platform/payouts", label: "Gym payouts" },
   ];
   return (
     <WorkspaceShell kind="platform" title="Platform console" nav={nav} userName={session.user.fullName} workspaces={{ ...ws, gym }}>

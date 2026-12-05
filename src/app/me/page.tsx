@@ -21,6 +21,7 @@ import { gymCrowd } from "@/server/modules/attendance/crowd";
 import { sequential } from "@/server/db/scope";
 import { gymToday } from "@/server/modules/members/service";
 import { memberHome } from "@/server/modules/portal/service";
+import { onlineEnabled } from "@/server/modules/payments/online";
 import { CheckInQr } from "./check-in-qr";
 import { Updates } from "./updates";
 import { AnnouncementList } from "@/components/announcements/announcement-list";
@@ -32,7 +33,14 @@ const DAY_LETTERS = ["M", "T", "W", "T", "F", "S", "S"];
 
 export default async function MemberHomePage() {
   const ctx = await requireMemberContext();
-  const [home, crowd, announcements] = await inGym(ctx, (tx) => sequential(() => memberHome(tx, ctx), () => gymCrowd(tx, ctx), () => listAnnouncements(tx, ctx)));
+  const [home, crowd, announcements, payOnline] = await inGym(ctx, (tx) =>
+    sequential(
+      () => memberHome(tx, ctx),
+      () => gymCrowd(tx, ctx),
+      () => listAnnouncements(tx, ctx),
+      () => onlineEnabled(tx, ctx.gym.id),
+    ),
+  );
   const today = gymToday(ctx);
   const { member, attendance, plan, logs } = home;
   const current = member.current;
@@ -162,15 +170,25 @@ export default async function MemberHomePage() {
               )}
             </>
           ) : (
-            <p className="text-sm text-ink-muted">Visit the front desk to join or renew.</p>
+            <p className="text-sm text-ink-muted">{payOnline ? "Renew online or at the front desk." : "Visit the front desk to join or renew."}</p>
           )}
           {home.outstandingPaise > 0 && (
             <p className="flex items-center gap-2 rounded-xl border border-warning/30 bg-warning/10 px-3 py-2 text-[13px]">
               <IndianRupee className="size-4 shrink-0 text-warning" />
-              <span>
-                <span className="tabular font-semibold">{formatINR(home.outstandingPaise)}</span> due. Please pay at the front desk.
+              <span className="flex-1">
+                <span className="tabular font-semibold">{formatINR(home.outstandingPaise)}</span> due.{payOnline ? "" : " Please pay at the front desk."}
               </span>
+              {payOnline && (
+                <Link href="/me/pay" className="shrink-0 rounded-full bg-lime px-3 py-1 text-[12.5px] font-semibold text-lime-ink hover:bg-lime-hover">
+                  Pay online
+                </Link>
+              )}
             </p>
+          )}
+          {payOnline && home.outstandingPaise <= 0 && (
+            <Link href="/me/pay" className="inline-flex text-[13px] font-semibold text-lime hover:underline">
+              Renew online
+            </Link>
           )}
         </CardBody>
       </Card>

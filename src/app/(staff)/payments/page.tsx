@@ -1,4 +1,4 @@
-import { CalendarDays, Download, FileText, IndianRupee, ReceiptIndianRupee, Wallet } from "lucide-react";
+import { CalendarDays, Download, FileText, IndianRupee, Landmark, ReceiptIndianRupee, Wallet } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { WhatsAppButton } from "@/components/members/whatsapp-button";
@@ -66,7 +66,17 @@ export default async function PaymentsPage({ searchParams }: PageProps<"/payment
 
   return (
     <>
-      <PageHeader title="Payments" description="Collections, receipts and outstanding dues." />
+      <PageHeader
+        title="Payments"
+        description="Collections, receipts and outstanding dues."
+        actions={
+          <Button asChild variant="secondary">
+            <Link href="/payments/online">
+              <Landmark /> Online payments
+            </Link>
+          </Button>
+        }
+      />
 
       <div className="mb-6 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
         <StatCard label="Collected today" value={formatINR(summary.today)} icon={IndianRupee} tone="lime" hint={`${summary.todayCount} payment${summary.todayCount === 1 ? "" : "s"}`} />

@@ -127,6 +127,7 @@ describe("tenant isolation (MongoDB scope layer)", () => {
         "src/server/modules/transfers/service.ts", // Gym Transfer spans two gyms
         "src/server/modules/business/service.ts", // platform admin and partner stats
         "src/server/modules/platform/service.ts", // platform admin console
+        "src/server/modules/payments/online.ts", // platform settlement totals across gyms
       ],
       "forGym(": [
         "src/server/auth/session.ts",

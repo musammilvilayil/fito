@@ -1,0 +1,79 @@
+import { expect, test, type APIRequestContext } from "@playwright/test";
+import { expectNoSideScroll, registerGym, testPhone } from "./helpers";
+import { withE2eDb } from "./db";
+
+async function call(request: APIRequestContext, baseURL: string, url: string, data: unknown) {
+  const res = await request.post(url, { data, headers: { origin: baseURL } });
+  expect(res.ok(), `${url}: ${await res.text()}`).toBeTruthy();
+  return (await res.json()).data;
+}
+
+test("the desk adds a member by scanning their FITO QR, and the member pays dues online", async ({ page, browser, baseURL }, info) => {
+  test.setTimeout(90_000);
+  const gymName = `Pay Gym ${info.project.name} ${Date.now() % 100000}`;
+  const owner = await registerGym(page, { gymName });
+  const req = page.request;
+  const memberPhone = testPhone();
+
+  // The member is already on the register with a membership, ₹1,000 unpaid.
+  const plan = await call(req, baseURL!, "/api/v1/plans", { name: "Monthly", durationUnit: "months", durationValue: 1, price: "1000", admissionFee: "0" });
+  const member = await call(req, baseURL!, "/api/v1/members", { fullName: "Meera Pillai", phone: memberPhone });
+  await call(req, baseURL!, "/api/v1/memberships", { memberId: member.id, planId: plan.id, payNow: false });
+
+  // They make their own FITO account and show "Add me to a gym".
+  const { viewport, userAgent, isMobile, hasTouch, deviceScaleFactor } = info.project.use;
+  const phoneCtx = await browser.newContext({ viewport, userAgent, isMobile, hasTouch, deviceScaleFactor, baseURL });
+  const m = await phoneCtx.newPage();
+  await m.goto("/signup");
+  await m.getByLabel("Your name").fill("Meera Pillai");
+  await m.getByLabel("Mobile number").fill(memberPhone);
+  await m.getByLabel("Password").fill("member-pass-1");
+  await m.getByRole("button", { name: "Create account" }).click();
+  await expect(m).toHaveURL(/\/join$/);
+  await m.goto("/welcome");
+  const code = (await m.getByLabel("Account code").textContent({ timeout: 10_000 }))!.trim();
+  expect(code).toMatch(/^FITO-ADD:/);
+  await expectNoSideScroll(m);
+
+  // The desk scans it (a handheld scanner types the code) and links the existing record.
+  await page.goto("/members");
+  await page.getByRole("link", { name: "Add by QR" }).click();
+  await page.getByLabel("Account code").fill(code);
+  await page.getByRole("button", { name: "Look up" }).click();
+  await expect(page.getByText("Is this the person in front of you?")).toBeVisible();
+  await page.getByRole("button", { name: `Link to ${member.memberCode}` }).click();
+  await expect(page.getByText("Meera Pillai linked")).toBeVisible();
+
+  // Their phone moves on to the member app by itself.
+  await expect(m).toHaveURL(/\/me$/, { timeout: 15_000 });
+  await expect(m.getByText("Please pay at the front desk.")).toBeVisible();
+
+  // The owner asks for online payments; FITO links the gym's Razorpay account.
+  await page.goto("/payments/online");
+  await page.getByRole("button", { name: "Request online payments" }).click();
+  await expect(page.getByText("We're setting it up")).toBeVisible();
+  await withE2eDb((db) => db.collection("users").updateOne({ phone: { $regex: owner.phone.slice(-10) + "$" } }, { $set: { isPlatformAdmin: true } }));
+  await page.goto("/platform/payouts");
+  await page.getByLabel(`Razorpay linked account for ${gymName}`).fill("acc_TestAccount1234");
+  await page.getByRole("button", { name: "Activate" }).click();
+  await expect(page.getByText(`Online payments on for ${gymName}`)).toBeVisible();
+
+  // The member pays the dues online (test gateway).
+  await m.reload();
+  await m.getByRole("link", { name: "Pay online" }).click();
+  await expect(m).toHaveURL(/\/me\/pay$/);
+  await m.getByRole("button", { name: "Pay ₹1,000" }).click();
+  const dialog = m.getByRole("dialog");
+  await expect(dialog.getByText("This server uses the test payment service")).toBeVisible();
+  await dialog.getByRole("button", { name: "Pay now" }).click();
+  await expect(m.getByRole("status").getByText("₹1,000")).toBeVisible();
+  await expect(m.getByText("Nothing due. You're all paid up.")).toBeVisible();
+  await expectNoSideScroll(m);
+
+  // The owner sees ₹950 scheduled for next month's settlement.
+  await page.goto("/payments/online");
+  await expect(page.getByRole("cell", { name: "₹950" }).first()).toBeVisible();
+  await expect(page.getByText("Scheduled").first()).toBeVisible();
+  await expectNoSideScroll(page);
+  await phoneCtx.close();
+});

@@ -121,6 +121,9 @@ export async function refundPayment(tx: Tx, ctx: GymContext, paymentId: string, 
   requirePermission(ctx, "payments.void");
   const original = await getPayment(tx, ctx, paymentId);
   if (original.kind !== "payment" || original.status !== "completed") throw badRequest("Only completed payments can be refunded.");
+  if (original.gateway) {
+    throw badRequest("Online payments are refunded through FITO support, so the refund also comes back out of your settlement. Contact FITO support with the receipt number.");
+  }
   const refundable = original.amountPaise - (await refundedSoFar(tx, ctx, paymentId));
   if (input.amount <= 0 || input.amount > refundable) {
     throw badRequest(`You can refund up to ₹${(refundable / 100).toLocaleString("en-IN")}.`, { fieldErrors: { amount: "Too much" } });
