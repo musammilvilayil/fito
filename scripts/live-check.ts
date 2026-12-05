@@ -11,8 +11,10 @@
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { chromium, devices, expect, type Browser, type BrowserContext, type Page } from "@playwright/test";
+import { chromium, devices, expect as baseExpect, type Browser, type BrowserContext, type Page } from "@playwright/test";
 
+// A deployed site is slower than local: wait up to LIVE_WAIT ms (default 20 s) before calling a check failed.
+const expect = baseExpect.configure({ timeout: Number(process.env.LIVE_WAIT ?? 20_000) });
 const BASE = process.env.LIVE_URL ?? "https://fito-gym.netlify.app";
 const OUT = process.env.LIVE_OUT ?? "live-check";
 mkdirSync(OUT, { recursive: true });
@@ -60,7 +62,7 @@ function watch(page: Page, label: string) {
 
 async function newPage(browser: Browser, label: string, opts: Parameters<Browser["newContext"]>[0] = {}): Promise<{ ctx: BrowserContext; page: Page }> {
   const ctx = await browser.newContext({ baseURL: BASE, viewport: { width: 1440, height: 900 }, timezoneId: "Asia/Kolkata", ...opts });
-  ctx.setDefaultTimeout(20_000);
+  ctx.setDefaultTimeout(Number(process.env.LIVE_WAIT ?? 20_000) + 10_000);
   return { ctx, page: watch(await ctx.newPage(), label) };
 }
 
