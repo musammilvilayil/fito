@@ -238,7 +238,9 @@ async function main() {
   await step("Already paid by hand (first time): set the paid date", async () => {
     await owner.goto("/members");
     await owner.getByLabel("Search name, phone or member ID").fill("QA Sneha");
+    await expect(owner.getByText("FITO QA Rahul").filter({ visible: true })).toHaveCount(0);
     await owner.getByText("FITO QA Sneha").filter({ visible: true }).first().click();
+    await expect(owner).toHaveURL(/\/members\/[0-9a-f-]{36}$/);
     await expect(owner.getByText("Already paid by hand?")).toBeVisible();
     const d = new Date(Date.now() + 5.5 * 3600_000 - 6 * 86400_000).toISOString().slice(0, 10);
     await owner.getByLabel("Date they paid").fill(d);
@@ -359,9 +361,9 @@ async function main() {
     await trainer.getByRole("dialog").getByRole("button", { name: "Record clearance" }).click();
     await expect(trainer.getByText("Cleared: QA: physio letter seen")).toBeVisible();
   }, () => trainer);
-  await step("Trainer: new workout plan (template, since AI is off), edit with a safety note, approve", async () => {
+  await step("Trainer: new workout plan from a template, edit with a safety note, approve", async () => {
     await trainer.getByRole("link", { name: "New plan" }).click();
-    await expect(trainer.getByText("AI isn't configured yet; FITO will use a template instead.")).toBeVisible();
+    await trainer.getByRole("button", { name: /Start from a template/ }).click();
     await trainer.getByRole("button", { name: "Create draft for review" }).click();
     await expect(trainer).toHaveURL(/\/workouts\/[0-9a-f-]{36}$/);
     await expect(trainer.getByText("Needs review").first()).toBeVisible();
@@ -442,9 +444,12 @@ async function main() {
     await member.getByRole("dialog").getByRole("button", { name: "Save" }).click();
     await expect(member.getByText("Measurement saved").first()).toBeVisible();
   }, () => member);
-  await step("Nutrition: manual food entry (AI estimate off)", async () => {
+  await step("Nutrition: manual food entry", async () => {
     await member.goto("/me/nutrition");
     await member.getByRole("button", { name: "Add food" }).click();
+    const byHand = member.getByRole("button", { name: "Enter by hand" });
+    await expect(byHand.or(member.getByLabel("What you ate"))).toBeVisible();
+    if (await byHand.isVisible()) await byHand.click();
     await member.getByLabel("What you ate").fill("Banana");
     await member.getByLabel("Calories (kcal)").fill("105");
     await member.getByRole("button", { name: "Save to log" }).click();
