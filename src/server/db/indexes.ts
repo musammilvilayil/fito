@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { CreateIndexesOptions, Db, IndexSpecification } from "mongodb";
 import { COLLECTION_SCOPES, type CollectionName } from "./types";
 
@@ -7,7 +8,8 @@ import { COLLECTION_SCOPES, type CollectionName } from "./types";
  * (for example "members_gym_phone_key" → "Another member already uses this
  * phone number").
  *
- * Applied by `npm run db:migrate` (scripts/migrate.ts) and by the test setup.
+ * Applied by the app itself on its first database connection when they
+ * changed (see ensureSchema), by `npm run db:migrate` and by the test setup.
  * createIndex is idempotent, so re-running is safe.
  */
 type IndexDef = { key: IndexSpecification; options: CreateIndexesOptions & { name: string } };
@@ -205,4 +207,26 @@ export async function ensureIndexes(db: Db) {
     if (validator) await db.command({ collMod: name, validator, validationLevel: "strict", validationAction: "error" });
     for (const def of INDEXES[name] ?? []) await db.collection(name).createIndex(def.key, def.options);
   }
+}
+
+/** Changes whenever a collection, index or validation rule changes. */
+export const SCHEMA_VERSION = createHash("sha256")
+  .update(JSON.stringify({ collections: Object.keys(COLLECTION_SCOPES), INDEXES, VALIDATORS }))
+  .digest("hex")
+  .slice(0, 16);
+
+type MetaDoc = { _id: string; version: string; appliedAt: Date };
+
+/**
+ * Applies ensureIndexes once per schema version. The version is kept in a
+ * `_fito_meta` document, so a running app costs one lookup per cold start,
+ * and a deploy with new indexes applies them on its first connection.
+ * Returns whether anything was applied.
+ */
+export async function ensureSchema(db: Db, opts: { force?: boolean } = {}) {
+  const meta = db.collection<MetaDoc>("_fito_meta");
+  if (!opts.force && (await meta.findOne({ _id: "schema" }))?.version === SCHEMA_VERSION) return false;
+  await ensureIndexes(db);
+  await meta.updateOne({ _id: "schema" }, { $set: { version: SCHEMA_VERSION, appliedAt: new Date() } }, { upsert: true });
+  return true;
 }

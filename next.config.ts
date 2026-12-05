@@ -13,9 +13,11 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   reactStrictMode: true,
   serverExternalPackages: ["pg"],
-  // Receipt PDFs embed these fonts; make sure serverless bundles include them.
+  // Files read at runtime that serverless bundles must include: receipt
+  // fonts, and the exercise library loaded on the first database connection.
   outputFileTracingIncludes: {
     "/api/v1/payments/[id]/receipt": ["./assets/fonts/**"],
+    "/**": ["./db/seed/exercises.json"],
   },
   images: {
     remotePatterns: [{ protocol: "https", hostname: "raw.githubusercontent.com" }],

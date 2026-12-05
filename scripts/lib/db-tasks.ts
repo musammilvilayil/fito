@@ -2,12 +2,12 @@
  * Database tasks shared by the setup, migrate, seed and test scripts. They
  * talk to MongoDB directly (no request scope), so keep them out of the app.
  */
-import { readFile } from "node:fs/promises";
 import { MongoClient, type Db } from "mongodb";
 import { ensureIndexes } from "../../src/server/db/indexes";
 import { COLLECTION_SCOPES, type CollectionName } from "../../src/server/db/types";
 
 export { ensureIndexes };
+export { seedExerciseLibrary } from "../../src/server/db/exercise-library";
 
 /** Opens MONGODB_URI / MONGODB_DB (from the environment or .env.local). */
 export async function openDb(opts: { uri?: string; db?: string } = {}): Promise<{ client: MongoClient; db: Db }> {
@@ -31,43 +31,6 @@ export async function assertReplicaSet(db: Db) {
       "This MongoDB server is a standalone instance. FITO uses transactions, which need a replica set: use MongoDB Atlas, or start a local server with --replSet rs0 and run rs.initiate().",
     );
   }
-}
-
-type ExerciseRow = {
-  id: string;
-  name: string;
-  category: string;
-  equipment: string;
-  level: string;
-  mechanic: string | null;
-  force: string | null;
-  primaryMuscles: string[];
-  secondaryMuscles: string[];
-  instructions: string[];
-  images: string[];
-  riskTags: string[];
-};
-
-/** Loads the global exercise library (db/seed/exercises.json). Safe to re-run: rows are upserted by id. */
-export async function seedExerciseLibrary(db: Db): Promise<number> {
-  const rows: ExerciseRow[] = JSON.parse(await readFile("db/seed/exercises.json", "utf8"));
-  const now = new Date();
-  for (let i = 0; i < rows.length; i += 500) {
-    await db.collection("exercises").bulkWrite(
-      rows.slice(i, i + 500).map(({ id, ...r }) => ({
-        updateOne: {
-          filter: { _id: id as never },
-          update: {
-            $set: { ...r, gymId: null, videoUrl: null, isActive: true },
-            $setOnInsert: { createdAt: now },
-          },
-          upsert: true,
-        },
-      })),
-      { ordered: false },
-    );
-  }
-  return rows.length;
 }
 
 /** Every document that belongs to the given gyms, then the gyms themselves. */

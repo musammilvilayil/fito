@@ -91,8 +91,16 @@ MONGODB_URI="mongodb+srv://..." npm run db:seed-exercises
 Both are safe to re-run. `db:migrate` checks that the server is a replica
 set and creates every collection's indexes and unique constraints,
 including the TTL indexes that expire sessions, reset links and rate-limit
-counters. Run it on **every deploy** (before the new code goes live) so new
-indexes exist when the code needs them.
+counters.
+
+**You can skip both:** the app does the same on its first database
+connection after a deploy. It keeps a version for the indexes and one for
+the exercise library in a `_fito_meta` collection, applies whichever
+changed, and logs `db_schema_applied` / `exercise_library_loaded`. Later
+cold starts cost one lookup. Running `db:migrate` yourself before a deploy
+is still useful when you want index changes in place before new code
+serves traffic, or to see errors directly. The database user needs the
+*readWrite* role (it creates collections and indexes).
 
 ## Step 3: Make yourself a platform admin
 
@@ -318,7 +326,8 @@ This build was tested against MongoDB 8 running locally as a replica set and
 against a scripted AI model. Before real gyms use it, run once on a staging
 deployment with your Atlas cluster and Gemini key:
 
-* `npm run db:migrate` reports *Indexes ready*.
+* `npm run db:migrate` reports *Indexes ready* (or the function log shows
+  `db_schema_applied` after the first request).
 * Sign up a gym, sell a membership (this runs a multi-document
   transaction), open the receipt PDF, check a member in.
 * Request a gym transfer between two test gyms and complete it.
@@ -353,8 +362,8 @@ mongodump --uri="$MONGODB_URI" --db=fito --gzip --archive=fito-$(date +%F).gz
 ```
 
   Restore with `mongorestore --uri=... --gzip --archive=<file>`.
-* **Updates:** merge to the deployed branch, run `npm run db:migrate`
-  *before* the new code goes live, then deploy. Index changes only add;
+* **Updates:** merge to the deployed branch and deploy; new indexes apply
+  on the first connection (or run `npm run db:migrate` first). Index changes only add;
   Vercel can roll back the code instantly.
 * **Secrets:** rotate the Atlas database password and the Gemini key if
   they are ever exposed; each needs only an env update and a redeploy.

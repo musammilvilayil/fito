@@ -10,5 +10,6 @@
   NEXT_TELEMETRY_DISABLED = "1"
 
 [functions]
-  # Receipt PDFs embed these fonts.
-  included_files = ["assets/fonts/**"]
+  # Receipt PDFs embed these fonts; the exercise library is loaded into the
+  # database on the first connection after a deploy that changes it.
+  included_files = ["assets/fonts/**", "db/seed/exercises.json"]

@@ -162,7 +162,7 @@ re-run).
 | `npm run lint` | ESLint |
 | `npm test` | Unit + integration tests against MongoDB (database `fito_test`) |
 | `npm run test:e2e` | Playwright tests (desktop + mobile) against a production build. It starts the server with `AI_PROVIDER=fake`; if you start it yourself, do the same |
-| `npm run db:migrate` | Creates or updates the MongoDB indexes (run on every deploy; safe to re-run) |
+| `npm run db:migrate` | Creates or updates the MongoDB indexes (the app also does this itself on its first connection after a deploy; safe to re-run) |
 | `npm run db:seed-exercises` | Loads or updates the global exercise library |
 | `npm run platform:admin -- grant <email or phone>` | Makes someone a FITO platform admin (`revoke` removes it) |
 | `npm run db:seed-demo` | Creates or refreshes the **demo gym** (see below) |
