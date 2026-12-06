@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext } from "@playwright/test";
-import { expectNoSideScroll, registerGym, testPhone } from "./helpers";
+import { expectNoSideScroll, registerGym, testPhone, enterOtpCodes } from "./helpers";
 import { withE2eDb } from "./db";
 
 async function call(request: APIRequestContext, baseURL: string, url: string, data: unknown) {
@@ -29,6 +29,7 @@ test("the desk adds a member by scanning their FITO QR, and the member pays dues
   await m.getByLabel("Mobile number").fill(memberPhone);
   await m.getByLabel("Password").fill("member-pass-1");
   await m.getByRole("button", { name: "Create account" }).click();
+  await enterOtpCodes(m);
   await expect(m).toHaveURL(/\/join$/);
   await m.goto("/welcome");
   const code = (await m.getByLabel("Account code").textContent({ timeout: 10_000 }))!.trim();

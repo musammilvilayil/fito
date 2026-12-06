@@ -2,6 +2,9 @@ import type { Viewport } from "next";
 import { ArrowUpRight } from "lucide-react";
 import Link from "next/link";
 import { Logo } from "@/components/brand";
+import { BorderBeam } from "@/components/fx/border-beam";
+import { AnimatedGrid } from "@/components/fx/grid-pattern";
+import { ScrollReveal, SplitReveal } from "@/components/fx/split-reveal";
 import { ThemeScope } from "@/components/theme-scope";
 import { ArrowChip, Button } from "@/components/ui/button";
 import { getSession } from "@/server/auth/page";
@@ -87,25 +90,26 @@ export default async function LandingPage() {
 
       {/* Hero */}
       <section className="relative -mt-[72px] flex min-h-[min(100dvh,920px)] flex-col justify-center pt-[72px]">
-        <div aria-hidden className="grid-lines absolute inset-0 opacity-60 [mask-image:radial-gradient(ellipse_at_50%_30%,black_10%,transparent_70%)]" />
-        <div aria-hidden className="absolute left-1/2 top-0 h-[420px] w-[720px] -translate-x-1/2 rounded-full bg-lime/[0.07] blur-[120px]" />
+        <AnimatedGrid cell={64} squares={30} cols={24} rows={16} intensity={0.2} className="text-line [mask-image:radial-gradient(ellipse_at_50%_35%,black_10%,transparent_72%)]" />
+        <div aria-hidden className="absolute left-1/2 top-0 h-[420px] w-[720px] -translate-x-1/2 rounded-full bg-lime/[0.08] blur-[120px]" />
         <div className="relative mx-auto w-full max-w-[1360px] px-5 py-16 text-center sm:px-10">
-          <div className="animate-rise inline-flex items-center gap-2.5 rounded-full border border-line-strong bg-surface/60 px-4 py-1.5 text-[11.5px] font-semibold uppercase tracking-[0.16em] text-ink-muted">
+          <div className="animate-rise relative inline-flex items-center gap-2.5 overflow-hidden rounded-full border border-line-strong bg-surface/60 px-4 py-1.5 backdrop-blur-sm text-[11.5px] font-semibold uppercase tracking-[0.16em] text-ink-muted">
             <span className="grid size-3.5 place-items-center rounded-full border border-lime" aria-hidden>
               <span className="size-1.5 rounded-full bg-lime" />
             </span>
             The fitness ecosystem for independent gyms
+            <BorderBeam size={60} duration={6} />
           </div>
-          <h1 className="animate-rise mx-auto mt-7 max-w-[15ch] text-[clamp(44px,9vw,116px)] font-bold leading-[0.92] tracking-[-0.045em] [animation-delay:60ms]">
+          <SplitReveal as="h1" className="mx-auto mt-7 max-w-[15ch] font-display text-[clamp(44px,9vw,116px)] font-bold leading-[0.92] tracking-[-0.045em]">
             Run your gym. <span className="text-lime">Coach every member.</span>
-          </h1>
+          </SplitReveal>
           <p className="animate-rise mx-auto mt-7 max-w-[560px] text-[16.5px] leading-relaxed text-ink-muted [animation-delay:120ms] sm:text-[18px]">
             Memberships, payments, QR attendance, live crowd and equipment, trainer-approved AI workouts and nutrition, for owners, trainers
             and members.
           </p>
           <p className="animate-rise mt-3 text-[15px] font-medium text-ink [animation-delay:160ms]">One app for the whole gym. Nothing your trainers haven&apos;t approved.</p>
           <div className="animate-rise mt-10 flex flex-col items-center justify-center gap-3 [animation-delay:200ms] sm:flex-row">
-            <Button asChild size="xl" className="w-full pr-2.5 sm:w-auto">
+            <Button asChild size="xl" className="shimmer relative w-full overflow-hidden pr-2.5 shadow-[0_0_60px_-12px_var(--color-lime)] sm:w-auto">
               <Link href={primary.href}>
                 {primary.label}
                 <ArrowChip className="mr-0 size-10" />
@@ -149,16 +153,16 @@ export default async function LandingPage() {
       </div>
 
       {/* Chapters */}
-      <div className="mx-auto max-w-[1360px] px-5 sm:px-10">
+      <ScrollReveal className="mx-auto max-w-[1360px] px-5 sm:px-10">
         {CHAPTERS.map((c, i) => (
           <section key={c.id} id={c.id} className="grid scroll-mt-6 grid-cols-1 gap-8 border-b border-line py-16 sm:py-24 lg:grid-cols-12 lg:gap-12">
-            <div className="lg:col-span-5">
+            <div data-scroll className="lg:col-span-5">
               <div className="eyebrow">
                 {String(i + 1).padStart(2, "0")} · {c.label}
               </div>
               <h2 className="mt-5 text-[clamp(32px,4.6vw,56px)] font-bold leading-[0.98] tracking-[-0.04em]">{c.title}</h2>
             </div>
-            <div className="lg:col-span-6 lg:col-start-7 lg:pt-10">
+            <div data-scroll className="lg:col-span-6 lg:col-start-7 lg:pt-10">
               <p className="text-[16.5px] leading-[1.75] text-ink-muted sm:text-[17px]">{c.body}</p>
               <ul className="mt-8 border-t border-line">
                 {c.points.map((p) => (
@@ -171,7 +175,7 @@ export default async function LandingPage() {
             </div>
           </section>
         ))}
-      </div>
+      </ScrollReveal>
 
       {/* Principles */}
       <section className="mx-auto grid max-w-[1360px] grid-cols-1 gap-px px-5 py-16 sm:px-10 sm:py-24 lg:grid-cols-2">
@@ -189,8 +193,9 @@ export default async function LandingPage() {
 
       {/* Closing call to action */}
       <section className="mx-auto max-w-[1360px] px-5 pb-16 sm:px-10 sm:pb-24">
-        <div className="relative overflow-hidden rounded-[var(--radius-card)] border border-line bg-surface px-6 py-14 sm:px-14 sm:py-20">
-          <div aria-hidden className="grid-lines absolute inset-0 opacity-40 [mask-image:linear-gradient(to_left,black,transparent_70%)]" />
+        <div className="relative overflow-hidden rounded-[22px] border border-line bg-surface px-6 py-14 sm:px-14 sm:py-20">
+          <AnimatedGrid cell={48} squares={18} cols={30} rows={10} intensity={0.25} className="text-line [mask-image:linear-gradient(to_left,black,transparent_70%)]" />
+          <BorderBeam size={260} duration={12} />
           <div className="relative max-w-3xl">
             <div className="eyebrow">Start this week</div>
             <h2 className="mt-5 text-[clamp(34px,5.4vw,72px)] font-bold leading-[0.95] tracking-[-0.045em]">

@@ -1,46 +1,98 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { useCallback, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Field, FormError, Input } from "@/components/ui/form";
-import { api } from "@/lib/api";
+import { api, errorMessage } from "@/lib/api";
 import { fieldError, useApiForm } from "@/lib/use-api-form";
-import { memberSignupSchema } from "@/shared/schemas/auth";
+import { memberSignupSchema, type MemberSignupInput } from "@/shared/schemas/auth";
+import { StepDots } from "../step-dots";
+import { VerifyStep, type Contact, type Proofs } from "../verify-step";
 
-export function SignupForm({ add = false }: { add?: boolean }) {
+export type GooglePrefill = { email: string; fullName: string; proof: string } | null;
+
+export function SignupForm({ add = false, google = null, intro }: { add?: boolean; google?: GooglePrefill; intro?: React.ReactNode }) {
   const router = useRouter();
-  const { form, formError, run, errors, submitting } = useApiForm(memberSignupSchema, { fullName: "", phone: "", email: "", password: "" });
+  const { form, formError, run, errors, submitting } = useApiForm(memberSignupSchema, {
+    fullName: google?.fullName ?? "",
+    phone: "",
+    email: google?.email ?? "",
+    password: "",
+  });
   const reg = form.register;
-  return (
-    <form
-      method="post"
-      noValidate
-      className="space-y-4"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void run(async (values) => {
-          await api(add ? "/auth/signup?add=1" : "/auth/signup", { body: values });
-          router.replace("/join");
-          router.refresh();
+  const [step, setStep] = useState<{ values: MemberSignupInput; contacts: Contact[] } | null>(null);
+  const [finishing, setFinishing] = useState(false);
+  const [finishError, setFinishError] = useState<string | null>(null);
+
+  const finish = useCallback(
+    async (proofs: Proofs) => {
+      if (!step) return;
+      setFinishing(true);
+      setFinishError(null);
+      try {
+        await api(add ? "/auth/signup?add=1" : "/auth/signup", {
+          body: { ...step.values, phoneProof: proofs.phoneProof, emailProof: google ? google.proof : proofs.emailProof },
         });
-      }}
-    >
-      <Field label="Your name" htmlFor="fullName" required error={fieldError(errors, "fullName")}>
-        <Input id="fullName" autoComplete="name" aria-invalid={!!errors.fullName} {...reg("fullName")} />
-      </Field>
-      <Field label="Mobile number" htmlFor="phone" required error={fieldError(errors, "phone")} hint="Used to sign in and by your gym to reach you">
-        <Input id="phone" type="tel" autoComplete="tel" placeholder="98470 12345" aria-invalid={!!errors.phone} {...reg("phone")} />
-      </Field>
-      <Field label="Email" htmlFor="email" error={fieldError(errors, "email")} hint="Optional">
-        <Input id="email" type="email" autoComplete="email" aria-invalid={!!errors.email} {...reg("email")} />
-      </Field>
-      <Field label="Password" htmlFor="password" required error={fieldError(errors, "password")} hint="At least 8 characters">
-        <Input id="password" type="password" autoComplete="new-password" aria-invalid={!!errors.password} {...reg("password")} />
-      </Field>
-      <FormError message={formError} />
-      <Button type="submit" size="lg" className="w-full" loading={submitting}>
-        Create account
-      </Button>
-    </form>
+        router.replace("/join");
+        router.refresh();
+      } catch (err) {
+        setFinishError(errorMessage(err));
+        setFinishing(false);
+      }
+    },
+    [add, google, router, step],
+  );
+
+  if (step) {
+    return (
+      <div>
+        <StepDots step={2} total={2} label="Verify it's you" />
+        <VerifyStep contacts={step.contacts} onVerified={finish} onBack={() => setStep(null)} finishing={finishing} finishError={finishError} />
+      </div>
+    );
+  }
+
+  return (
+    <>
+      {intro}
+      <form
+        method="post"
+        noValidate
+        className="space-y-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void run(async (values) => {
+            const contacts: Contact[] = [{ channel: "sms", value: String(values.phone) }];
+            // A Google email is already verified.
+            if (values.email && !google) contacts.push({ channel: "email", value: String(values.email) });
+            setStep({ values, contacts });
+          });
+        }}
+      >
+        <StepDots step={1} total={2} label="Your details" />
+        <Field label="Your name" htmlFor="fullName" required error={fieldError(errors, "fullName")}>
+          <Input id="fullName" autoComplete="name" aria-invalid={!!errors.fullName} {...reg("fullName")} />
+        </Field>
+        <Field label="Mobile number" htmlFor="phone" required error={fieldError(errors, "phone")} hint="We'll text you a code to confirm it">
+          <Input id="phone" type="tel" autoComplete="tel" placeholder="98470 12345" aria-invalid={!!errors.phone} {...reg("phone")} />
+        </Field>
+        <Field
+          label="Email"
+          htmlFor="email"
+          error={fieldError(errors, "email")}
+          hint={google ? "Verified by Google" : "Optional. If you add one, we'll email you a code too"}
+        >
+          <Input id="email" type="email" autoComplete="email" readOnly={Boolean(google)} aria-invalid={!!errors.email} {...reg("email")} />
+        </Field>
+        <Field label="Password" htmlFor="password" required error={fieldError(errors, "password")} hint="At least 8 characters">
+          <Input id="password" type="password" autoComplete="new-password" aria-invalid={!!errors.password} {...reg("password")} />
+        </Field>
+        <FormError message={formError} />
+        <Button type="submit" size="lg" className="shimmer relative w-full overflow-hidden" loading={submitting}>
+          Create account
+        </Button>
+      </form>
+    </>
   );
 }

@@ -12,6 +12,7 @@ import { audit } from "../audit";
 import { newMemberCode } from "../members/service";
 import { notifyStaff } from "../notifications/service";
 import { alreadyMemberMessage, currentMemberGym } from "./service";
+import { applySignupProofs } from "./verification";
 
 type Meta = { ip: string; userAgent: string | null };
 
@@ -19,25 +20,31 @@ type Meta = { ip: string; userAgent: string | null };
  * A person creates their own FITO account (no gym yet). They pick a gym next
  * with joinGym. Gym owners use registerGymOwner instead.
  */
-export async function registerMember(input: z.output<typeof memberSignupSchema>, meta: Meta) {
+export async function registerMember(
+  input: z.output<typeof memberSignupSchema>,
+  meta: Meta,
+  opts: { requireVerification?: boolean } = {},
+) {
   await rateLimit(`signup:ip:${meta.ip}`, 10, 3600);
   const userId = randomUUID();
   const passwordHash = await hashPassword(input.password);
   const now = new Date();
   try {
-    await withScope({ userId }, (tx) =>
-      tx.users.insertOne({
+    await withScope({ userId }, async (tx) => {
+      const verified = await applySignupProofs(tx, input, Boolean(opts.requireVerification));
+      await tx.users.insertOne({
         _id: userId,
         fullName: input.fullName,
         phone: input.phone,
         email: input.email,
         passwordHash,
+        ...verified,
         isPlatformAdmin: false,
         lastLoginAt: null,
         createdAt: now,
         updatedAt: now,
-      }),
-    );
+      });
+    });
   } catch (err) {
     if (uniqueViolation(err)) throw conflict("An account with this mobile number or email already exists. Sign in instead.");
     throw err;

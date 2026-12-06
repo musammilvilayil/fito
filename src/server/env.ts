@@ -68,6 +68,23 @@ const schema = z.object({
   TRIAL_DAYS: z.coerce.number().int().min(0).max(365).default(30),
   /** Day of the month gyms are paid what members paid online the month before. */
   SETTLEMENT_DAY: z.coerce.number().int().min(1).max(28).default(5),
+  /**
+   * One-time codes for sign-up, verification and forgot password.
+   * auto (default): send with the providers below; when one isn't set up,
+   * print the code to the server log in development and refuse in
+   * production. console: always print to the log (development only).
+   * fake: every code is 000000 and nothing is sent (automated tests only).
+   */
+  OTP_DELIVERY: z.enum(["auto", "console", "fake"]).default("auto"),
+  /** Email codes via Resend (https://resend.com). EMAIL_FROM must be on a domain verified in Resend. */
+  RESEND_API_KEY: optionalString,
+  EMAIL_FROM: z.string().default("FITO <no-reply@fito.app>"),
+  /** SMS codes via MSG91 (India, DLT-registered OTP template with a ##OTP## variable). */
+  MSG91_AUTH_KEY: optionalString,
+  MSG91_TEMPLATE_ID: optionalString,
+  /** Sign in with Google (Google Cloud → APIs & Services → Credentials → OAuth client ID, type Web). */
+  GOOGLE_CLIENT_ID: optionalString,
+  GOOGLE_CLIENT_SECRET: optionalString,
   EXERCISE_MEDIA_BASE_URL: z
     .string()
     .url()

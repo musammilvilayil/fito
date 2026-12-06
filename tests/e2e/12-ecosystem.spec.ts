@@ -1,19 +1,20 @@
 import { expect, test, type Browser, type TestInfo } from "@playwright/test";
 import { withE2eDb } from "./db";
-import { expectNoSideScroll, registerGym, testPhone } from "./helpers";
+import { expectNoSideScroll, registerGym, testPhone, enterOtpCodes } from "./helpers";
 
 async function memberSignup(browser: Browser, info: TestInfo, name: string) {
   const { viewport, userAgent, isMobile, hasTouch, deviceScaleFactor, baseURL } = info.project.use;
   const ctx = await browser.newContext({ viewport, userAgent, isMobile, hasTouch, deviceScaleFactor, baseURL });
   const page = await ctx.newPage();
   const phone = testPhone();
-  await withE2eDb((db) => db.collection<{ _id: string }>("rateLimits").deleteMany({ _id: { $regex: /^(signup|register|login|join)/ } }));
+  await withE2eDb((db) => db.collection<{ _id: string }>("rateLimits").deleteMany({ _id: { $regex: /^(signup|register|login|join|otp)/ } }));
   await page.goto("/login");
   await page.getByRole("link", { name: "Create a member account" }).click();
   await page.getByLabel("Your name").fill(name);
   await page.getByLabel("Mobile number").fill(phone);
   await page.getByLabel("Password").fill("member-pass-1");
   await page.getByRole("button", { name: "Create account" }).click();
+  await enterOtpCodes(page);
   await expect(page).toHaveURL(/\/join$/);
   return { page, ctx, phone };
 }

@@ -56,6 +56,11 @@ list with comments.
 | `PLATFORM_FEE_PERCENT` | optional | FITO's fee, **added on top** of the gym's price, default `7` (₹500 → member pays ₹535). Razorpay's own fee is paid out of it. |
 | `TRIAL_DAYS` | optional | Free days from a gym's registration with no FITO fee on one-time payments, default `30`. |
 | `SETTLEMENT_DAY` | optional | Day of the month gyms are paid for the previous month's online payments, default `5`. |
+| `RESEND_API_KEY` | for sign-up | Sends email codes (sign-up, verify email, forgot password) through [Resend](https://resend.com). See "Sign-up codes and Google sign-in" below. |
+| `EMAIL_FROM` | with Resend | Sender, on a domain verified in Resend, e.g. `FITO <no-reply@yourdomain.in>`. |
+| `MSG91_AUTH_KEY`, `MSG91_TEMPLATE_ID` | for sign-up | Sends SMS codes through MSG91 with a DLT-approved OTP template. |
+| `OTP_DELIVERY` | optional | Leave as `auto`. `console` prints codes to the server log (development). `fake` makes every code `000000` and sends nothing: automated tests only, never in production. |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | optional | Turns on "Continue with Google". Without them the button is hidden. |
 
 ## Step 1: Create the Atlas cluster
 
@@ -277,6 +282,45 @@ gym's equipment for workout drafts; the question and the results of the
 backend tools for the assistant; the shrunk photo and/or the description
 for food estimates. FITO doesn't store food photos, and the usage log keeps
 only counts, tokens and cost, never prompts or photos.
+
+## Sign-up codes and Google sign-in
+
+New accounts confirm their mobile number by SMS and, when they give one,
+their email by a 6-digit code. Forgot password sends a code to the email
+or mobile number the person types. People already signed in can verify
+their contacts under **Account → Verification**.
+
+Codes expire after 10 minutes, allow 5 wrong tries, can be re-sent after
+45 seconds, are limited to 6 per email/phone per hour, and are stored only
+as hashes. Without a provider, development servers print codes to the
+terminal; production refuses to send (sign-up then shows "SMS codes aren't
+set up on this server yet"), so set the providers **before** deploying this
+change.
+
+**Email (Resend).** Create an account at resend.com, add and verify your
+domain (it gives you DNS records to add), create an API key, then set
+`RESEND_API_KEY` and `EMAIL_FROM`.
+
+**SMS (MSG91).** Indian SMS needs DLT registration. In MSG91, complete DLT,
+create an OTP template with the `##OTP##` variable (for example "Your FITO
+code is ##OTP##. It expires in 10 minutes."), get it approved, then set
+`MSG91_AUTH_KEY` and `MSG91_TEMPLATE_ID`. Whitelist your server's IP for the
+key if MSG91 asks.
+
+**Google.** In Google Cloud Console → APIs & Services: configure the OAuth
+consent screen (External, app name FITO, scopes `openid`, `email`,
+`profile`), then Credentials → Create credentials → OAuth client ID →
+Web application. Add the authorised redirect URI
+`https://YOUR-APP-URL/api/v1/auth/google/callback` (and
+`http://localhost:3000/api/v1/auth/google/callback` for development). Set
+`GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`.
+
+A Google account signs in to the FITO account with the same email when
+that email is verified. A FITO account whose email was never verified isn't
+linked automatically (someone could have registered another person's
+email); its owner signs in with their password once and verifies the email
+under Account. New people continue to sign-up with the email filled in and
+only verify their mobile number.
 
 ## Step 5: First sign-in
 

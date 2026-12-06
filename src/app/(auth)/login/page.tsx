@@ -4,6 +4,9 @@ import { redirect } from "next/navigation";
 import { getDeviceAccounts, getSession, homePathFor } from "@/server/auth/page";
 import { safeNext } from "@/shared/safe-next";
 import { AuthCard } from "../auth-card";
+import { GoogleButton, OrDivider } from "@/components/fx/google-button";
+import { FormError } from "@/components/ui/form";
+import { googleEnabled } from "@/server/modules/auth/google";
 import { demoLogins } from "@/server/modules/demo/service";
 import { DemoLogins } from "./demo-logins";
 import { LoginForm } from "./login-form";
@@ -18,6 +21,8 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   if (session && !add) redirect(next ?? (await homePathFor()));
   const saved = session ? [] : await getDeviceAccounts();
   const demo = await demoLogins();
+  const error = typeof params.error === "string" ? params.error.slice(0, 200) : null;
+  const google = googleEnabled();
   return (
     <>
       <AuthCard
@@ -72,10 +77,18 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
           </div>
         }
       >
+        {error && (
+          <div className="mb-5">
+            <FormError message={error} />
+          </div>
+        )}
+        {google && (
+          <>
+            <GoogleButton intent="login" next={next} />
+            <OrDivider label="or with your password" />
+          </>
+        )}
         <LoginForm next={next} add={add} />
-        <p className="mt-5 text-[12.5px] leading-relaxed text-ink-subtle">
-          Forgot your password? Ask your gym&apos;s front desk for a reset link.
-        </p>
       </AuthCard>
       {demo && (
         <DemoLogins gymName={demo.gymName} logins={demo.logins} add={add} />

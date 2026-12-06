@@ -21,6 +21,13 @@ export const INDEXES: Partial<Record<CollectionName, IndexDef[]>> = {
     { key: { email: 1 }, options: { name: "users_email_key", unique: true, partialFilterExpression: { email: str } } },
     { key: { phone: 1 }, options: { name: "users_phone_key", unique: true, partialFilterExpression: { phone: str } } },
     { key: { linkCodeHash: 1 }, options: { name: "users_link_code_idx", partialFilterExpression: { linkCodeHash: str } } },
+    { key: { googleSub: 1 }, options: { name: "users_google_sub_key", unique: true, partialFilterExpression: { googleSub: str } } },
+  ],
+  otpCodes: [
+    { key: { proofHash: 1 }, options: { name: "otp_codes_proof_idx", partialFilterExpression: { proofHash: str } } },
+    { key: { destination: 1, createdAt: -1 }, options: { name: "otp_codes_destination_idx" } },
+    // Codes live 10 minutes and proofs 30; keep the rows a day for rate limits and support, then drop them.
+    { key: { createdAt: 1 }, options: { name: "otp_codes_ttl", expireAfterSeconds: 86_400 } },
   ],
   sessions: [
     { key: { tokenHash: 1 }, options: { name: "sessions_token_hash_key", unique: true } },

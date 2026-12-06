@@ -10,6 +10,7 @@ import { withoutTransaction, withScope, type Tx } from "../../db/scope";
 import { env } from "../../env";
 import { badRequest, conflict, forbidden, notFound, unauthorized, uniqueViolation } from "../../errors";
 import { logger } from "../../logger";
+import { applySignupProofs } from "./verification";
 
 type Meta = { ip: string; userAgent: string | null };
 
@@ -65,7 +66,11 @@ export function newGymDefaults() {
 }
 
 /** New gym owner: creates the account, the gym and the owner staff record together. */
-export async function registerGymOwner(input: z.output<typeof registerSchema>, meta: Meta) {
+export async function registerGymOwner(
+  input: z.output<typeof registerSchema>,
+  meta: Meta,
+  opts: { requireVerification?: boolean } = {},
+) {
   await rateLimit(`register:ip:${meta.ip}`, 10, 3600);
   const requiredCode = env().SIGNUP_ACCESS_CODE;
   if (requiredCode && input.accessCode?.trim() !== requiredCode) {
@@ -80,12 +85,14 @@ export async function registerGymOwner(input: z.output<typeof registerSchema>, m
 
   try {
     await withScope({ userId, gymId }, async (tx) => {
+      const verified = await applySignupProofs(tx, input, Boolean(opts.requireVerification));
       await tx.users.insertOne({
         _id: userId,
         fullName: input.fullName,
         email: input.email,
         phone: input.phone,
         passwordHash,
+        ...verified,
         isPlatformAdmin: false,
         lastLoginAt: null,
         createdAt: now,
