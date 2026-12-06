@@ -133,6 +133,7 @@ export function GymSettingsForm({ initial, equipment }: { initial: GymSettingsIn
           </Field>
           <Checkbox label="Let people find this gym in the FITO app and join it themselves" {...reg("allowMemberSignup")} />
           <Checkbox label="Accept Gym Transfer requests from members of other FITO gyms" {...reg("acceptTransfers")} />
+          <Checkbox label="Remind members automatically before their plan ends and when they have dues (in the app and by email)" {...reg("reminders")} />
 
           <fieldset className="space-y-3 rounded-2xl bg-raised/70 p-4">
             <legend className="sr-only">Batches</legend>

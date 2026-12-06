@@ -57,6 +57,16 @@ export const memberUpdateSchema = memberCreateSchema.partial().extend({
 });
 export type MemberUpdateInput = z.input<typeof memberUpdateSchema>;
 
+/** What a member may change about themselves (name, phone and email stay with the front desk). */
+export const memberSelfUpdateSchema = z.object({
+  gender: memberFields.gender,
+  dateOfBirth: memberFields.dateOfBirth,
+  address: memberFields.address,
+  emergencyContactName: memberFields.emergencyContactName,
+  emergencyContactPhone: memberFields.emergencyContactPhone,
+});
+export type MemberSelfUpdateInput = z.input<typeof memberSelfUpdateSchema>;
+
 export const memberStatusSchema = z.object({ status: z.enum(["active", "inactive"]) });
 
 export const assignTrainerSchema = z.object({

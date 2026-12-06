@@ -69,6 +69,8 @@ export const gymSettingsSchema = z
     crowdAlertPercent: z.coerce.number().int().min(50).max(150).default(90),
     /** Accept Gym Transfer requests from members of other FITO gyms. */
     acceptTransfers: z.boolean().default(true),
+    /** Automatic renewal and dues reminders to members (in the app and by email). */
+    reminders: z.boolean().default(true),
   })
   .refine((v) => v.morningStart < v.morningEnd, { message: "Morning batch must end after it starts", path: ["morningEnd"] })
   .refine((v) => v.eveningStart < v.eveningEnd, { message: "Evening batch must end after it starts", path: ["eveningEnd"] });

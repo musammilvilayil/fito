@@ -31,6 +31,7 @@ export async function updateGymSettings(tx: Tx, ctx: GymContext, input: z.output
     openingHours: input.openingHours,
     allowMemberSignup: input.allowMemberSignup,
     acceptTransfers: input.acceptTransfers ?? current.settings.acceptTransfers ?? true,
+    reminders: input.reminders ?? current.settings.reminders ?? true,
     batches: {
       morning: { start: input.morningStart ?? DEFAULT_BATCH_HOURS.morning.start, end: input.morningEnd ?? DEFAULT_BATCH_HOURS.morning.end },
       evening: { start: input.eveningStart ?? DEFAULT_BATCH_HOURS.evening.start, end: input.eveningEnd ?? DEFAULT_BATCH_HOURS.evening.end },

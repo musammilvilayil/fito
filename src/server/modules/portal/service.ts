@@ -1,4 +1,7 @@
 import "server-only";
+import type { z } from "zod";
+import type { memberSelfUpdateSchema } from "@/shared/schemas/member";
+import { audit } from "../audit";
 import type { GymContext } from "../../auth/context";
 import { sequential, type Tx } from "../../db/scope";
 import { forbidden } from "../../errors";
@@ -22,6 +25,7 @@ export function selfView(m: MemberDetail) {
     email: m.email,
     gender: m.gender,
     dateOfBirth: m.dateOfBirth,
+    address: m.address,
     emergencyContactName: m.emergencyContactName,
     emergencyContactPhone: m.emergencyContactPhone,
     joinedOn: m.joinedOn,
@@ -80,4 +84,24 @@ export async function memberBilling(tx: Tx, ctx: GymContext) {
       voidedAt: p.voidedAt,
     })),
   };
+}
+
+/** The member updates their own personal details (not name, phone or email). */
+export async function updateOwnDetails(tx: Tx, ctx: GymContext, input: z.output<typeof memberSelfUpdateSchema>) {
+  const memberId = requireSelf(ctx);
+  await tx.members.updateOne(
+    { _id: memberId },
+    {
+      $set: {
+        gender: input.gender ?? null,
+        dateOfBirth: input.dateOfBirth,
+        address: input.address,
+        emergencyContactName: input.emergencyContactName,
+        emergencyContactPhone: input.emergencyContactPhone,
+        updatedAt: new Date(),
+      },
+    },
+  );
+  await audit(tx, ctx, "member.self_update", "member", memberId, { fields: Object.keys(input) });
+  return { ok: true as const };
 }

@@ -78,6 +78,8 @@ const schema = z.object({
   OTP_DELIVERY: z.enum(["auto", "console", "fake"]).default("auto"),
   /** Email codes via Resend (https://resend.com). EMAIL_FROM must be on a domain verified in Resend. */
   RESEND_API_KEY: optionalString,
+  /** Shared secret the daily jobs (Netlify scheduled function, Vercel cron) send as "Authorization: Bearer …". */
+  CRON_SECRET: optionalString,
   EMAIL_FROM: z.string().default("FITO <no-reply@fito.app>"),
   /** SMS codes via MSG91 (India, DLT-registered OTP template with a ##OTP## variable). */
   MSG91_AUTH_KEY: optionalString,
