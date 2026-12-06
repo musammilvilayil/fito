@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { expectNoSideScroll, registerGym, testPhone } from "./helpers";
+import { expectNoSideScroll, registerGym, testPhone, enterOtpCodes } from "./helpers";
 
 test("a member signs up, joins a gym, and transfers to another gym with both gyms' approval", async ({ page, browser, baseURL }, info) => {
   test.setTimeout(90_000);
@@ -20,6 +20,7 @@ test("a member signs up, joins a gym, and transfers to another gym with both gym
   await m.getByLabel("Mobile number").fill(testPhone());
   await m.getByLabel("Password").fill("member-pass-1");
   await m.getByRole("button", { name: "Create account" }).click();
+  await enterOtpCodes(m);
 
   // Find the gym and join it.
   await expect(m).toHaveURL(/\/join$/);

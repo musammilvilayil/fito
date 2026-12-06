@@ -8,7 +8,7 @@ import { withE2eDb } from "./db";
  * Clear that counter before each test registration; production is unchanged.
  */
 async function resetRegistrationLimit() {
-  await withE2eDb((db) => db.collection("rateLimits").deleteMany({ _id: { $regex: /^(register|login):/ } } as never));
+  await withE2eDb((db) => db.collection("rateLimits").deleteMany({ _id: { $regex: /^(register|login|otp):/ } } as never));
 }
 
 let counter = 0;
@@ -17,6 +17,19 @@ export function testPhone(): string {
   counter += 1;
   const base = (Date.now() % 1_000_000).toString().padStart(6, "0");
   return `9${base}${String(counter).padStart(3, "0")}`;
+}
+
+/**
+ * Sign-up step 2: enters the code in every "SMS code" / "Email code" box.
+ * The test server runs with OTP_DELIVERY=fake, where every code is 000000.
+ */
+export async function enterOtpCodes(page: Page) {
+  const groups = page.getByRole("group", { name: /code$/ });
+  await expect(groups.first()).toBeVisible();
+  for (let left = await groups.count(); left > 0; left--) {
+    await groups.first().getByRole("textbox").first().fill("000000");
+    await expect(groups).toHaveCount(left - 1);
+  }
 }
 
 export async function registerGym(page: Page, opts: { gymName: string; ownerName?: string; phone?: string }) {
@@ -29,6 +42,7 @@ export async function registerGym(page: Page, opts: { gymName: string; ownerName
   await page.getByLabel("Mobile number").fill(phone);
   await page.getByLabel("Password").fill("password123");
   await page.getByRole("button", { name: "Create gym account" }).click();
+  await enterOtpCodes(page);
   await expect(page).toHaveURL(/\/dashboard/);
   return { phone, password: "password123" };
 }

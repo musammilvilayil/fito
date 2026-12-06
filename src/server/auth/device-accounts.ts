@@ -72,6 +72,8 @@ export async function cleanTokens(tokens: DeviceTokens): Promise<DeviceTokens & 
 
 /** Accounts on this device for the picker: names and masked contact only. */
 export async function listDeviceAccounts(tokens: DeviceTokens): Promise<{ accounts: DeviceAccount[]; tokens: DeviceTokens }> {
+  // Nothing saved on this browser: skip the database.
+  if (!tokens.active && tokens.saved.length === 0) return { accounts: [], tokens };
   const clean = await cleanTokens(tokens);
   const order = [clean.active, ...clean.saved].filter((t): t is string => Boolean(t));
   const userIds = order.map((t) => clean.sessions.get(t)!.userId);

@@ -50,6 +50,12 @@ export type UserDoc = Timestamps & {
   /** Hash of the short-lived code in the person's "add me to your gym" QR. */
   linkCodeHash?: string | null;
   linkCodeExpiresAt?: Date | null;
+  /** When the person proved they own the email (one-time code or Google). */
+  emailVerifiedAt?: Date | null;
+  /** When the person proved they own the phone number (one-time code by SMS). */
+  phoneVerifiedAt?: Date | null;
+  /** Google account id ("sub"), set once the person signs in with Google. Unique when present. */
+  googleSub?: string | null;
 };
 
 export type SessionDoc = {
@@ -76,6 +82,31 @@ export type PasswordResetTokenDoc = {
   expiresAt: Date;
   usedAt: Date | null;
   createdByUserId: string | null;
+  createdAt: Date;
+};
+
+/**
+ * A one-time code sent by email or SMS. Only hashes are stored. Once the
+ * code is entered, a single-use proof token is issued (its hash is kept
+ * here) and later consumed by sign-up or a password reset.
+ */
+export type OtpCodeDoc = {
+  _id: string;
+  purpose: "signup" | "verify" | "reset" | "google";
+  channel: "email" | "sms";
+  /** Lower-case email or E.164 phone. */
+  destination: string;
+  /** The account the code is for (verify, reset). Null for sign-up, and for reset requests for unknown accounts. */
+  userId: string | null;
+  codeHash: string;
+  attempts: number;
+  expiresAt: Date;
+  verifiedAt: Date | null;
+  proofHash: string | null;
+  consumedAt: Date | null;
+  /** Google sign-up only: the Google account and the name it gave. */
+  googleSub?: string | null;
+  fullName?: string | null;
   createdAt: Date;
 };
 
@@ -857,6 +888,7 @@ export type Docs = {
   sessions: SessionDoc;
   passwordResetTokens: PasswordResetTokenDoc;
   rateLimits: RateLimitDoc;
+  otpCodes: OtpCodeDoc;
   gyms: GymDoc;
   gymStaff: GymStaffDoc;
   counters: CounterDoc;
@@ -912,6 +944,7 @@ export const COLLECTION_SCOPES: Record<CollectionName, "gym" | "gymUser" | "libr
   sessions: "global",
   passwordResetTokens: "gym",
   rateLimits: "global",
+  otpCodes: "global",
   gyms: "global",
   gymStaff: "gym",
   counters: "gym",

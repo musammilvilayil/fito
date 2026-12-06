@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Field, FormError, Input } from "@/components/ui/form";
@@ -35,7 +36,18 @@ export function LoginForm({ next = null, add = false }: { next?: string | null; 
           {...form.register("identifier")}
         />
       </Field>
-      <Field label="Password" htmlFor="password" error={fieldError(errors, "password")}>
+      <Field
+        label={
+          <span className="flex items-center justify-between">
+            Password
+            <Link href="/forgot" className="text-[12.5px] font-medium text-lime hover:underline">
+              Forgot password?
+            </Link>
+          </span>
+        }
+        htmlFor="password"
+        error={fieldError(errors, "password")}
+      >
         <Input
           id="password"
           type="password"
@@ -45,7 +57,7 @@ export function LoginForm({ next = null, add = false }: { next?: string | null; 
         />
       </Field>
       <FormError message={formError} />
-      <Button type="submit" size="lg" className="w-full" loading={submitting}>
+      <Button type="submit" size="lg" className="shimmer relative w-full overflow-hidden" loading={submitting}>
         Sign in
       </Button>
     </form>

@@ -12,12 +12,47 @@ const contact = {
   phone: optionalPhoneField,
 };
 
+/** Single-use proofs from POST /auth/otp/verify (or Google), one per contact being registered. */
+const proofs = {
+  emailProof: z.string().trim().max(200).optional().nullable(),
+  phoneProof: z.string().trim().max(200).optional().nullable(),
+};
+
+const otpCode = z
+  .string()
+  .trim()
+  .regex(/^\d{6}$/, "Enter the 6-digit code");
+
+/** Send a sign-up code to an email or phone that isn't on FITO yet. */
+export const otpSendSchema = z.discriminatedUnion("channel", [
+  z.object({ channel: z.literal("email"), destination: optionalEmailField.refine((v) => Boolean(v), "Enter your email") }),
+  z.object({ channel: z.literal("sms"), destination: optionalPhoneField.refine((v) => Boolean(v), "Enter your mobile number") }),
+]);
+export const otpVerifySchema = z.object({ challengeId: z.string().min(10).max(80), code: otpCode });
+
+/** Signed-in: verify the account's own email or phone. */
+export const verifyContactSendSchema = z.object({ channel: z.enum(["email", "sms"]) });
+export const verifyContactConfirmSchema = otpVerifySchema;
+
+/** Forgot password: a code to the account's email or phone, then a new password. */
+export const forgotStartSchema = z.object({
+  identifier: z.string().trim().min(1, "Enter your email or mobile number").max(200),
+});
+export type ForgotStartInput = z.input<typeof forgotStartSchema>;
+export const forgotResetSchema = z.object({
+  challengeId: z.string().min(10).max(80),
+  code: otpCode,
+  password: passwordField,
+});
+export type ForgotResetInput = z.input<typeof forgotResetSchema>;
+
 /** A member creating their own account (they choose a gym next). */
 export const memberSignupSchema = z.object({
   fullName: requiredText("Your name", 120),
   phone: phoneField,
   email: optionalEmailField,
   password: passwordField,
+  ...proofs,
 });
 export type MemberSignupInput = z.input<typeof memberSignupSchema>;
 
@@ -32,6 +67,7 @@ export const registerSchema = z
     gymName: requiredText("Gym name", 120),
     city: requiredText("City", 80),
     accessCode: z.string().trim().optional().nullable(),
+    ...proofs,
   })
   .refine((v) => v.email || v.phone, { message: "Enter an email or phone number", path: ["email"] });
 export type RegisterInput = z.input<typeof registerSchema>;

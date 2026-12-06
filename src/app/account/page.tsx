@@ -9,7 +9,9 @@ import { hasSwitchPin } from "@/server/auth/device-accounts";
 import { currentTheme, getSession, homePathFor } from "@/server/auth/page";
 import { ThemeScope } from "@/components/theme-scope";
 import { listSessions } from "@/server/auth/session";
+import { verificationStatus } from "@/server/modules/auth/verification";
 import { ChangePasswordForm } from "./change-password-form";
+import { VerifyContacts } from "./verify-contacts";
 import { DeviceSecurity } from "./device-security";
 import { NotificationSettings } from "./notification-settings";
 import { withScope } from "@/server/db/scope";
@@ -21,12 +23,13 @@ export default async function AccountPage() {
   const session = await getSession();
   if (!session) redirect("/login");
   const home = await homePathFor();
-  const [locked, devices, prefs] = await Promise.all([
+  const [locked, devices, prefs, verification] = await Promise.all([
     hasSwitchPin(session),
     listSessions(session),
     withScope({ userId: session.user.id }, (tx) =>
       getNotificationPrefs(tx, session.user.id),
     ),
+    verificationStatus(session.user.id),
   ]);
   return (
     <ThemeScope theme={await currentTheme()}>
@@ -57,6 +60,7 @@ export default async function AccountPage() {
             </p>
           </CardBody>
         </Card>
+        <VerifyContacts initial={verification} phoneLabel={session.user.phone ? formatPhone(session.user.phone) : null} />
         <NotificationSettings initial={prefs} />
         <DeviceSecurity
           locked={locked}
