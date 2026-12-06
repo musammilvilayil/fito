@@ -251,6 +251,11 @@ export type MemberDoc = Timestamps & {
   /** Set on the new gym's record when the member arrived through a transfer. */
   transferredInFrom?: { transferId: string; gymName: string } | null;
   partnerPrefs?: PartnerPrefs;
+  /** Body details from first-time setup (weight history lives in progressEntries). */
+  heightCm?: number | null;
+  targetWeightKg?: number | null;
+  /** When the member finished first-time setup after joining. */
+  onboardedAt?: Date | null;
 };
 
 /* --------------------------------------------------------- memberships */

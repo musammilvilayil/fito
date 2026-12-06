@@ -56,6 +56,8 @@ export default async function MemberProfilePage() {
             <Item label="Phone" value={member.phone ? formatPhone(member.phone) : null} />
             <Item label="Email" value={member.email} />
             <Item label="Date of birth" value={member.dateOfBirth ? formatDate(member.dateOfBirth) : null} />
+            <Item label="Height" value={member.body.heightCm ? `${member.body.heightCm} cm` : null} />
+            <Item label="Target weight" value={member.body.targetWeightKg ? `${member.body.targetWeightKg} kg` : null} />
             <Item label="Trainer" value={member.trainerName} />
             <Item
               label="Batch"
