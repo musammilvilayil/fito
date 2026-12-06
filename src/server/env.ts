@@ -38,7 +38,7 @@ const schema = z.object({
    * specific model name: the "gemini-flash-latest" alias returns 404 NOT_FOUND
    * for some keys and on Netlify's AI Gateway.
    */
-  AI_MODEL: z.string().default("gemini-3.6-flash"),
+  AI_MODEL: z.string().default("gemini-3.8-flash"),
   /** Optional separate model for the chat assistant (defaults to AI_MODEL). */
   ASSISTANT_MODEL: optionalString,
   /** Optional price overrides (USD per million tokens) for usage estimates. */
