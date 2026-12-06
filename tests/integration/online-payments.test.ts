@@ -67,6 +67,8 @@ describe("online payments (Razorpay Route, fake gateway)", () => {
     expect(autopayPeriod("days", 3)).toBeNull();
     expect(settlementDateFor("2026-12-05", 5)).toBe("2027-01-05");
     expect(settlementDateFor("2027-01-31", 5)).toBe("2027-02-05");
+    expect(settlementDateFor("2027-01-31", 5, "daily")).toBe("2027-02-01");
+    expect(settlementDateFor("2026-12-31", 5, "daily")).toBe("2027-01-01");
   });
 
   it("stays off until the owner asks and FITO links a Razorpay account", async () => {

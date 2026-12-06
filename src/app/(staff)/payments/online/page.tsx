@@ -28,7 +28,7 @@ export default async function OnlinePaymentsPage() {
       <PageHeader
         eyebrow="Payments"
         title="Online payments"
-        description={`Members pay in the FITO app by UPI, card or net banking, once or by autopay. They pay your price plus a ${terms.standardFeePercent}% FITO fee (Razorpay's charges included), and Razorpay pays your full price into your bank on the ${ordinal(terms.settlementDay)} of every month.`}
+        description={`Members pay in the FITO app by UPI, card or net banking, once or by autopay. They pay your price plus a ${terms.standardFeePercent}% FITO fee (Razorpay's charges included), and Razorpay pays your full price into your bank ${terms.settlementSchedule === "daily" ? "every day, for the previous day's payments" : `on the ${ordinal(terms.settlementDay)} of every month`}.`}
       />
 
       {data.inTrial && (

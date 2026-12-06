@@ -21,7 +21,7 @@ export default async function PlatformPayoutsPage() {
     <div className="space-y-6">
       <PageHeader
         title="Gym payouts"
-        description={`Razorpay Route: each gym is a linked account. FITO keeps ${data.terms.feePercent}% of every online payment (Razorpay's fee comes out of it); the rest is held and released to the gym on day ${data.terms.settlementDay} of the next month.`}
+        description={`Razorpay Route: each gym is a linked account. FITO keeps ${data.terms.feePercent}% of every online payment (Razorpay's fee comes out of it); the rest is held and released to the gym ${data.terms.settlementSchedule === "daily" ? "the day after each payment" : `on day ${data.terms.settlementDay} of the next month`}.`}
       />
       {!data.gatewayReady && (
         <p className="rounded-[var(--radius-card)] border border-warning/30 bg-warning/10 px-4 py-3 text-sm text-warning">

@@ -67,6 +67,8 @@ const schema = z.object({
   /** Days from a gym's registration with no FITO fee on online payments (FITO absorbs Razorpay's fee). */
   TRIAL_DAYS: z.coerce.number().int().min(0).max(365).default(30),
   /** Day of the month gyms are paid what members paid online the month before. */
+  /** daily: each payment's gym share is released the next day. monthly: on SETTLEMENT_DAY of the next month. */
+  SETTLEMENT_SCHEDULE: z.enum(["daily", "monthly"]).default("daily"),
   SETTLEMENT_DAY: z.coerce.number().int().min(1).max(28).default(5),
   /**
    * One-time codes for sign-up, verification and forgot password.

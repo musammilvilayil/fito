@@ -16,11 +16,16 @@ export function trialEndsOn(registeredOn: ISODate, trialDays: number): ISODate {
   return addDays(registeredOn, Math.max(0, trialDays - 1));
 }
 
+export type SettlementSchedule = "daily" | "monthly";
+
 /**
- * The day a payment's gym share is released: `day` of the month after the
- * payment (payments in December settle on 5 January with day 5).
+ * The day a payment's gym share is released. Daily: the day after the
+ * payment (a day's hold leaves time to refund a mistaken payment). Monthly:
+ * `day` of the month after the payment (December settles on 5 January with
+ * day 5).
  */
-export function settlementDateFor(paidOn: ISODate, day: number): ISODate {
+export function settlementDateFor(paidOn: ISODate, day: number, schedule: SettlementSchedule = "monthly"): ISODate {
+  if (schedule === "daily") return addDays(paidOn, 1);
   const firstOfNext = addMonths(`${paidOn.slice(0, 7)}-01` as ISODate, 1);
   return `${firstOfNext.slice(0, 8)}${String(day).padStart(2, "0")}` as ISODate;
 }

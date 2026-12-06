@@ -55,7 +55,8 @@ list with comments.
 | `PAYMENTS_PROVIDER` | optional | Leave unset: online payments turn on when the Razorpay keys are present. `off` forces them off. `fake` is for automated tests only; never in production. |
 | `PLATFORM_FEE_PERCENT` | optional | FITO's fee, **added on top** of the gym's price, default `7` (₹500 → member pays ₹535). Razorpay's own fee is paid out of it. |
 | `TRIAL_DAYS` | optional | Free days from a gym's registration with no FITO fee on one-time payments, default `30`. |
-| `SETTLEMENT_DAY` | optional | Day of the month gyms are paid for the previous month's online payments, default `5`. |
+| `SETTLEMENT_SCHEDULE` | optional | `daily` (default): each payment's gym share is released the next day. `monthly`: once a month on `SETTLEMENT_DAY`. |
+| `SETTLEMENT_DAY` | optional | With `SETTLEMENT_SCHEDULE=monthly`, the day of the month gyms are paid for the previous month's online payments, default `5`. |
 | `RESEND_API_KEY` | for sign-up | Sends email codes (sign-up, verify email, forgot password) through [Resend](https://resend.com). See "Sign-up codes and Google sign-in" below. |
 | `EMAIL_FROM` | with Resend | Sender, on a domain verified in Resend, e.g. `FITO <no-reply@yourdomain.in>`. |
 | `MSG91_AUTH_KEY`, `MSG91_TEMPLATE_ID` | for sign-up | Sends SMS codes through MSG91 with a DLT-approved OTP template. |
@@ -196,8 +197,10 @@ Members can pay dues and renew in the app, once or by autopay. The money model:
 * **FITO's Razorpay account collects** each payment (UPI, card, net
   banking). Every order carries a **Route transfer** of the gym's full
   price to the **gym's linked account**, marked *on hold until* the gym's
-  settlement day (the 5th of the next month by default). Razorpay releases
-  it to the gym's bank on that day. FITO itself never holds gym money,
+  settlement day: the next day by default (`SETTLEMENT_SCHEDULE=daily`), or
+  the 5th of the next month with `monthly`. Razorpay then releases it and
+  pays it to the gym's bank on its normal settlement cycle for linked
+  accounts. The one-day hold leaves time to refund a mistaken payment. FITO itself never holds gym money,
   which an aggregator licence would require.
 * FITO keeps the fee. Razorpay's own fee (about 2%) is charged to FITO's
   account from it. Check your Razorpay pricing, and GST on fees, with your

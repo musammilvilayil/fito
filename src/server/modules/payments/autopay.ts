@@ -238,7 +238,7 @@ export async function recordAutopayCharge(gymId: string, gatewaySubscriptionId: 
     const user = await tx.users.findOne({ _id: a.userId }, { projection: { fullName: 1 } });
     const ctx = systemContext(gym, { id: a.userId, fullName: user?.fullName ?? "Member" }, a.memberId);
     const terms = gymFeeTerms(gym);
-    const settleOn = settlementDateFor(terms.today, terms.settlementDay);
+    const settleOn = settlementDateFor(terms.today, terms.settlementDay, terms.settlementSchedule);
 
     const created = await createMembership(
       tx,
