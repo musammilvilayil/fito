@@ -12,7 +12,17 @@ import { VerifyStep, type Contact, type Proofs } from "../verify-step";
 
 export type GooglePrefill = { email: string; fullName: string; proof: string } | null;
 
-export function SignupForm({ add = false, google = null, intro }: { add?: boolean; google?: GooglePrefill; intro?: React.ReactNode }) {
+export function SignupForm({
+  add = false,
+  google = null,
+  intro,
+  smsEnabled = true,
+}: {
+  add?: boolean;
+  google?: GooglePrefill;
+  intro?: React.ReactNode;
+  smsEnabled?: boolean;
+}) {
   const router = useRouter();
   const { form, formError, run, errors, submitting } = useApiForm(memberSignupSchema, {
     fullName: google?.fullName ?? "",
@@ -63,9 +73,16 @@ export function SignupForm({ add = false, google = null, intro }: { add?: boolea
         onSubmit={(e) => {
           e.preventDefault();
           void run(async (values) => {
-            const contacts: Contact[] = [{ channel: "sms", value: String(values.phone) }];
+            const contacts: Contact[] = smsEnabled ? [{ channel: "sms", value: String(values.phone) }] : [];
             // A Google email is already verified.
             if (values.email && !google) contacts.push({ channel: "email", value: String(values.email) });
+            if (contacts.length === 0) {
+              // Nothing to verify by code (SMS not set up yet, no email or a Google email).
+              await api(add ? "/auth/signup?add=1" : "/auth/signup", { body: { ...values, emailProof: google?.proof } });
+              router.replace("/join");
+              router.refresh();
+              return;
+            }
             setStep({ values, contacts });
           });
         }}
@@ -74,7 +91,13 @@ export function SignupForm({ add = false, google = null, intro }: { add?: boolea
         <Field label="Your name" htmlFor="fullName" required error={fieldError(errors, "fullName")}>
           <Input id="fullName" autoComplete="name" aria-invalid={!!errors.fullName} {...reg("fullName")} />
         </Field>
-        <Field label="Mobile number" htmlFor="phone" required error={fieldError(errors, "phone")} hint="We'll text you a code to confirm it">
+        <Field
+          label="Mobile number"
+          htmlFor="phone"
+          required
+          error={fieldError(errors, "phone")}
+          hint={smsEnabled ? "We'll text you a code to confirm it" : "Used to sign in and by your gym to reach you"}
+        >
           <Input id="phone" type="tel" autoComplete="tel" placeholder="98470 12345" aria-invalid={!!errors.phone} {...reg("phone")} />
         </Field>
         <Field

@@ -11,7 +11,17 @@ import type { GooglePrefill } from "../signup/signup-form";
 import { StepDots } from "../step-dots";
 import { VerifyStep, type Contact, type Proofs } from "../verify-step";
 
-export function RegisterForm({ needsCode, google = null, intro }: { needsCode: boolean; google?: GooglePrefill; intro?: React.ReactNode }) {
+export function RegisterForm({
+  needsCode,
+  google = null,
+  intro,
+  smsEnabled = true,
+}: {
+  needsCode: boolean;
+  google?: GooglePrefill;
+  intro?: React.ReactNode;
+  smsEnabled?: boolean;
+}) {
   const router = useRouter();
   const { form, formError, run, errors, submitting } = useApiForm(registerSchema, {
     fullName: google?.fullName ?? "",
@@ -66,7 +76,7 @@ export function RegisterForm({ needsCode, google = null, intro }: { needsCode: b
           e.preventDefault();
           void run(async (values) => {
             const contacts: Contact[] = [];
-            if (values.phone) contacts.push({ channel: "sms", value: String(values.phone) });
+            if (values.phone && smsEnabled) contacts.push({ channel: "sms", value: String(values.phone) });
             if (values.email && !google) contacts.push({ channel: "email", value: String(values.email) });
             if (contacts.length === 0) {
               // Only a Google email: nothing more to verify.
@@ -97,7 +107,12 @@ export function RegisterForm({ needsCode, google = null, intro }: { needsCode: b
         <Field label="Your name" htmlFor="fullName" required error={fieldError(errors, "fullName")}>
           <Input id="fullName" autoComplete="name" aria-invalid={!!errors.fullName} {...reg("fullName")} />
         </Field>
-        <Field label="Mobile number" htmlFor="phone" error={fieldError(errors, "phone")} hint="Used to sign in. We'll text you a code">
+        <Field
+          label="Mobile number"
+          htmlFor="phone"
+          error={fieldError(errors, "phone")}
+          hint={smsEnabled ? "Used to sign in. We'll text you a code" : "Used to sign in"}
+        >
           <Input id="phone" type="tel" autoComplete="tel" placeholder="98470 12345" aria-invalid={!!errors.phone} {...reg("phone")} />
         </Field>
         <Field
