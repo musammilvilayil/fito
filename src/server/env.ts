@@ -34,11 +34,11 @@ const schema = z.object({
   /** Google AI Studio / Gemini API key (server only). Without it AI features fall back or hide. */
   GEMINI_API_KEY: optionalString,
   /**
-   * Gemini model for workout drafts, food estimates and the assistant. The
-   * default alias follows Google's current Flash release; pin a specific
-   * model (for example gemini-3.5-flash) in production if you prefer.
+   * Gemini model for workout drafts, food estimates and the assistant. Use a
+   * specific model name: the "gemini-flash-latest" alias returns 404 NOT_FOUND
+   * for some keys and on Netlify's AI Gateway.
    */
-  AI_MODEL: z.string().default("gemini-flash-latest"),
+  AI_MODEL: z.string().default("gemini-3.8-flash"),
   /** Optional separate model for the chat assistant (defaults to AI_MODEL). */
   ASSISTANT_MODEL: optionalString,
   /** Optional price overrides (USD per million tokens) for usage estimates. */
