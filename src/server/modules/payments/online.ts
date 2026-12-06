@@ -43,7 +43,7 @@ export const PAYOUT_STATUS_LABELS: Record<string, string> = {
 
 export function onlineTerms() {
   const e = env();
-  return { feePercent: e.PLATFORM_FEE_PERCENT, settlementDay: e.SETTLEMENT_DAY, trialDays: e.TRIAL_DAYS };
+  return { feePercent: e.PLATFORM_FEE_PERCENT, settlementSchedule: e.SETTLEMENT_SCHEDULE, settlementDay: e.SETTLEMENT_DAY, trialDays: e.TRIAL_DAYS };
 }
 
 /**
@@ -180,7 +180,7 @@ async function priceOrder(tx: Tx, ctx: GymContext & { memberId: string }, req: O
   if (amountPaise < 100) throw badRequest("Online payments start at ₹1. Please pay at the front desk.");
   const terms = gymFeeTerms(gym);
   const charge = onlineCharge(amountPaise, terms.feePercent);
-  return { g, charge, membershipId, planId, description, terms, settleOn: settlementDateFor(terms.today, terms.settlementDay), gymName: gym.name, memberName: member.fullName };
+  return { g, charge, membershipId, planId, description, terms, settleOn: settlementDateFor(terms.today, terms.settlementDay, terms.settlementSchedule), gymName: gym.name, memberName: member.fullName };
 }
 
 /** Noon IST on the settlement day, as Razorpay's on_hold_until. */
@@ -432,7 +432,7 @@ export async function gymPayouts(tx: Tx, ctx: GymContext) {
     autopayCount,
     gatewayReady: Boolean(paymentGateway()),
     terms,
-    nextSettlement: settlementDateFor(today, terms.settlementDay),
+    nextSettlement: settlementDateFor(today, terms.settlementDay, terms.settlementSchedule),
     trialEndsOn: terms.trialEndsOn,
     inTrial: terms.inTrial,
     settlements: months.map((m) => ({
