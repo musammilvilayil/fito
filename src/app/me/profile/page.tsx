@@ -2,6 +2,7 @@ import { ArrowRightLeft, ChevronRight, Download, KeyRound } from "lucide-react";
 import { BATCH_LABELS, batchHoursLabel, batchHoursOf } from "@/shared/batches";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { EditDetails } from "./edit-details";
 import { FitnessProfileCard } from "@/components/workouts/fitness-profile-card";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
@@ -10,6 +11,7 @@ import { formatINR } from "@/shared/money";
 import { formatPhone } from "@/shared/phone";
 import { plural } from "@/shared/text";
 import { METHOD_LABELS } from "@/shared/schemas/billing";
+import { GENDER_LABELS } from "@/shared/schemas/member";
 import { sequential } from "@/server/db/scope";
 import { inGym } from "@/server/auth/context";
 import { requireMemberContext } from "@/server/auth/page";
@@ -50,12 +52,27 @@ export default async function MemberProfilePage() {
       </div>
 
       <Card>
-        <CardHeader title="Your details" />
+        <CardHeader
+          title="Your details"
+          action={
+            <EditDetails
+              details={{
+                gender: member.gender,
+                dateOfBirth: member.dateOfBirth,
+                address: member.address,
+                emergencyContactName: member.emergencyContactName,
+                emergencyContactPhone: member.emergencyContactPhone,
+              }}
+            />
+          }
+        />
         <CardBody>
           <dl className="-my-1 grid grid-cols-1 text-sm sm:grid-cols-2 sm:gap-x-8">
             <Item label="Phone" value={member.phone ? formatPhone(member.phone) : null} />
             <Item label="Email" value={member.email} />
             <Item label="Date of birth" value={member.dateOfBirth ? formatDate(member.dateOfBirth) : null} />
+            <Item label="Gender" value={member.gender ? (GENDER_LABELS[member.gender as keyof typeof GENDER_LABELS] ?? member.gender) : null} />
+            <Item label="Address" value={member.address} />
             <Item label="Trainer" value={member.trainerName} />
             <Item
               label="Batch"
@@ -66,7 +83,7 @@ export default async function MemberProfilePage() {
               value={member.emergencyContactName ? `${member.emergencyContactName}${member.emergencyContactPhone ? ` · ${formatPhone(member.emergencyContactPhone)}` : ""}` : null}
             />
           </dl>
-          <p className="mt-4 text-[12.5px] text-ink-subtle">To change these details, ask the front desk.</p>
+          <p className="mt-4 text-[12.5px] text-ink-subtle">To change your name, phone or email, ask the front desk.</p>
         </CardBody>
       </Card>
 

@@ -43,6 +43,7 @@ export default async function SettingsPage() {
             openingHours: gym.settings.openingHours ?? "",
             allowMemberSignup: gym.settings.allowMemberSignup !== false,
             acceptTransfers: gym.settings.acceptTransfers !== false,
+            reminders: gym.settings.reminders !== false,
             morningStart: batches.morning.start,
             morningEnd: batches.morning.end,
             eveningStart: batches.evening.start,

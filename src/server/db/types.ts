@@ -90,6 +90,19 @@ export type PasswordResetTokenDoc = {
  * code is entered, a single-use proof token is issued (its hash is kept
  * here) and later consumed by sign-up or a password reset.
  */
+/** One reminder sent to a member, so the daily job never sends it twice. */
+export type ReminderLogDoc = {
+  _id: string;
+  gymId: string;
+  memberId: string;
+  /** expiring_7 | expiring_1 | expired | dues */
+  kind: string;
+  /** What the reminder is about (the end date, or the week for dues). */
+  key: string;
+  emailed: boolean;
+  sentAt: Date;
+};
+
 export type OtpCodeDoc = {
   _id: string;
   purpose: "signup" | "verify" | "reset" | "google";
@@ -139,6 +152,8 @@ export type GymSettings = {
   acceptTransfers?: boolean;
   /** Sample data created by scripts/seed-demo.ts for demos. */
   demo?: boolean;
+  /** Automatic renewal and dues reminders to members, in the app and by email (default on). */
+  reminders?: boolean;
 };
 
 export type GymDoc = Timestamps & {
@@ -889,6 +904,7 @@ export type Docs = {
   passwordResetTokens: PasswordResetTokenDoc;
   rateLimits: RateLimitDoc;
   otpCodes: OtpCodeDoc;
+  reminderLogs: ReminderLogDoc;
   gyms: GymDoc;
   gymStaff: GymStaffDoc;
   counters: CounterDoc;
@@ -945,6 +961,7 @@ export const COLLECTION_SCOPES: Record<CollectionName, "gym" | "gymUser" | "libr
   passwordResetTokens: "gym",
   rateLimits: "global",
   otpCodes: "global",
+  reminderLogs: "gym",
   gyms: "global",
   gymStaff: "gym",
   counters: "gym",

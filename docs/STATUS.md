@@ -168,6 +168,14 @@ or a scripted AI model, this file says so.
   **Platform console → Gym payouts**. Payments are recorded only after the
   signature and the payment are verified with Razorpay; the webhook finishes
   closed-browser payments; nothing is recorded twice. See `DEPLOYMENT.md`.
+* **Automatic reminders:** a daily job (9:00 IST) reminds members a week
+  before their plan ends, the day before, just after it ends, and once a
+  week while they have dues: in the app and by email (Resend). Each reminder
+  goes out once; owners can turn reminders off in Settings and members by
+  turning off "Membership and payments" notifications.
+* **Members edit their own details:** gender, date of birth, address and
+  emergency contact from Profile. Name, phone and email stay with the front
+  desk.
 * **Setup checklist** on the owner's dashboard: profile, plans, equipment,
   members, members on the app, staff, online payments.
 
@@ -186,7 +194,6 @@ or a scripted AI model, this file says so.
 | Integration | Today | What it needs |
 |---|---|---|
 | **SMS / WhatsApp Business / email** | In-app notifications; staff send WhatsApp click-to-chat links. `notifications/service.ts` is the one place to add channels. | A provider account and the owner's choice of channel. |
-| **Automatic reminders** | Renewal lists on the dashboard. | A daily job once a delivery channel exists. |
 | **Exercise media hosting** | Images load from the public free-exercise-db repository. | Copy to your own storage/CDN (`EXERCISE_MEDIA_BASE_URL`). |
 | **File uploads** | Business verification takes document details and links, not file uploads. | Object storage (for example S3 or Vercel Blob) if documents must be uploaded. |
 | **Native mobile app** | The web app is mobile first. The REST API, Bearer tokens and shared Zod schemas are ready for one. | The app itself. |
@@ -196,8 +203,8 @@ or a scripted AI model, this file says so.
 * **Logo:** the app masks the supplied raster artwork with theme colours; a
   clean vector logo is still needed.
 * **GST:** receipts show the GSTIN, but FITO doesn't calculate tax lines.
-* **No online payments, class bookings or trainer shift timetables.** The
-  assistant says so when asked.
+* **No class bookings or trainer shift timetables.** The assistant says so
+  when asked.
 * **Door QR posters are fixed codes** (a shared photo could be misused;
   replace codes if that happens). One check-in per member per day.
 * **"Inside now" is an estimate** for people who skip the exit scan.

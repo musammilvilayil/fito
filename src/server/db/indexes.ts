@@ -29,6 +29,10 @@ export const INDEXES: Partial<Record<CollectionName, IndexDef[]>> = {
     // Codes live 10 minutes and proofs 30; keep the rows a day for rate limits and support, then drop them.
     { key: { createdAt: 1 }, options: { name: "otp_codes_ttl", expireAfterSeconds: 86_400 } },
   ],
+  reminderLogs: [
+    { key: { gymId: 1, memberId: 1, kind: 1, key: 1 }, options: { name: "reminder_logs_once_key", unique: true } },
+    { key: { sentAt: 1 }, options: { name: "reminder_logs_ttl", expireAfterSeconds: 180 * 86_400 } },
+  ],
   sessions: [
     { key: { tokenHash: 1 }, options: { name: "sessions_token_hash_key", unique: true } },
     { key: { userId: 1 }, options: { name: "sessions_user_idx" } },

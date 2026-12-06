@@ -56,6 +56,7 @@ list with comments.
 | `PLATFORM_FEE_PERCENT` | optional | FITO's fee, **added on top** of the gym's price, default `7` (₹500 → member pays ₹535). Razorpay's own fee is paid out of it. |
 | `TRIAL_DAYS` | optional | Free days from a gym's registration with no FITO fee on one-time payments, default `30`. |
 | `SETTLEMENT_DAY` | optional | Day of the month gyms are paid for the previous month's online payments, default `5`. |
+| `CRON_SECRET` | for reminders | Any long random text. The daily reminders job sends it as `Authorization: Bearer …`; without it the job refuses to run. See "Automatic reminders" below. |
 | `RESEND_API_KEY` | for sign-up | Sends email codes (sign-up, verify email, forgot password) through [Resend](https://resend.com). See "Sign-up codes and Google sign-in" below. |
 | `EMAIL_FROM` | with Resend | Sender, on a domain verified in Resend, e.g. `FITO <no-reply@yourdomain.in>`. |
 | `MSG91_AUTH_KEY`, `MSG91_TEMPLATE_ID` | for sign-up | Sends SMS codes through MSG91 with a DLT-approved OTP template. |
@@ -257,6 +258,27 @@ payments for this reason.
 
 Test it in Razorpay **test mode** end to end (one dues payment, one
 renewal, one failed card) before switching to live keys.
+
+## Automatic reminders
+
+Every day at 9:00 IST FITO reminds members a week before their membership
+ends, the day before, just after it ends, and once a week while they owe
+money. Reminders appear in the member app and go by email when
+`RESEND_API_KEY` is set (the member's account email, or the email on their
+register entry). Each reminder is sent once.
+
+* **Netlify:** `netlify/functions/daily-reminders.mts` is a scheduled
+  function; it calls `/api/v1/jobs/reminders`. Set `CRON_SECRET` in the
+  site's environment variables and redeploy.
+* **Vercel:** `vercel.json` has the same cron. Set `CRON_SECRET`; Vercel
+  sends it automatically.
+* **By hand:** `curl -X POST -H "Authorization: Bearer $CRON_SECRET" https://<APP_URL>/api/v1/jobs/reminders`
+  returns how many reminders and emails went out.
+
+Owners turn reminders off in **Settings** ("Remind members automatically");
+members turn them off with the "Membership and payments" notification
+setting. Demo gyms never get reminders. Resend's free plan sends 100 emails
+a day: upgrade it once you have many members.
 
 ## Turning on AI (Gemini)
 
