@@ -42,7 +42,7 @@ list with comments.
 | `SIGNUP_ACCESS_CODE` | recommended | When set, creating a gym at `/register` needs this code. Keep it set during the pilot. |
 | `GEMINI_API_KEY` | optional | Server only. Turns on AI workout drafts, the assistant and food-photo estimates (see "Turning on AI" below). |
 | `AI_PROVIDER` | optional | Leave as `gemini`. `fake` is a scripted model for automated tests only; never set it in production. |
-| `AI_MODEL` | optional | Default `gemini-flash-latest` (follows Google's current Flash release). Pin a specific model if you prefer stable behaviour. |
+| `AI_MODEL` | optional | Default `gemini-3.6-flash`. Use a specific model name: the `gemini-flash-latest` alias is rejected (404) by some keys and by Netlify's AI Gateway. |
 | `ASSISTANT_MODEL` | optional | Assistant model; defaults to `AI_MODEL`. |
 | `AI_PRICE_INPUT_PER_MTOK`, `AI_PRICE_OUTPUT_PER_MTOK` | optional | Your Gemini prices in USD per million tokens, for the cost estimates owners see. |
 | `AI_MONTHLY_LIMIT_DEFAULT` | optional | AI workout drafts per gym per month (default 100). Owners change it in Settings → AI. |
