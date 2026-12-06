@@ -171,6 +171,8 @@ function toDetail(r: MemberDoc, trainerName: string | null, cm: CurrentMembershi
     transferredInFrom: r.transferredInFrom ?? null,
     transferredOutAt: r.transferredOutAt ?? null,
     partnerPrefs: r.partnerPrefs ?? { discoverable: false, headline: null },
+    body: { heightCm: r.heightCm ?? null, targetWeightKg: r.targetWeightKg ?? null },
+    onboardedAt: r.onboardedAt ?? null,
     createdAt: r.createdAt,
   };
 }

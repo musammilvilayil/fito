@@ -30,6 +30,7 @@ export function selfView(m: MemberDetail) {
     current: m.current,
     batch: m.batch,
     fitness: m.fitness,
+    body: m.body,
   };
 }
 export type MemberSelfView = ReturnType<typeof selfView>;

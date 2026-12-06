@@ -76,6 +76,8 @@ const schema = z.object({
    * fake: every code is 000000 and nothing is sent (automated tests only).
    */
   OTP_DELIVERY: z.enum(["auto", "console", "fake"]).default("auto"),
+  /** First-time member setup after joining (off only for automated tests that start from a bare member). */
+  MEMBER_SETUP: z.enum(["on", "off"]).default("on"),
   /** Email codes via Resend (https://resend.com). EMAIL_FROM must be on a domain verified in Resend. */
   RESEND_API_KEY: optionalString,
   EMAIL_FROM: z.string().default("FITO <no-reply@fito.app>"),
