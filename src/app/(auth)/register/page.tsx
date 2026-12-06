@@ -4,6 +4,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { GoogleButton, OrDivider } from "@/components/fx/google-button";
 import { GOOGLE_SIGNUP_COOKIE, googleEnabled, pendingGoogleSignup } from "@/server/modules/auth/google";
+import { smsAvailable } from "@/server/modules/auth/verification";
 import { getSession, homePathFor } from "@/server/auth/page";
 import { AuthCard } from "../auth-card";
 import { RegisterForm } from "./register-form";
@@ -28,6 +29,7 @@ export default async function RegisterPage() {
       }
     >
       <RegisterForm
+        smsEnabled={smsAvailable()}
         needsCode={needsCode}
         google={pending}
         intro={

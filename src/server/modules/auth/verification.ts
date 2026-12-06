@@ -7,13 +7,22 @@ import type { UserDoc } from "../../db/types";
 import { badRequest, conflict } from "../../errors";
 import { logger } from "../../logger";
 import { checkOtp, consumeProof, issueOtp, issueProof, maskDestination } from "./otp";
-import type { OtpChannel } from "./otp-delivery";
+import { deliveryMode, type OtpChannel } from "./otp-delivery";
 
 type Meta = { ip: string; userAgent: string | null };
 
 const fieldOf = (channel: OtpChannel) => (channel === "email" ? "email" : "phone");
 
 /* ------------------------------------------------------------- sign-up */
+
+/**
+ * Whether SMS codes can be sent. Until an SMS provider is set up in
+ * production, sign-up skips phone verification (email is still checked) so
+ * people can keep registering; it switches on by itself once the keys are added.
+ */
+export function smsAvailable() {
+  return deliveryMode("sms") !== "off";
+}
 
 /** Step 1 of sign-up: a code to an email or phone that no FITO account uses yet. */
 export async function startSignupOtp(input: { channel: OtpChannel; destination: string }, meta: Meta) {
@@ -39,7 +48,8 @@ export async function confirmSignupOtp(input: { challengeId: string; code: strin
 /**
  * Inside the sign-up transaction: consumes the proofs for the contacts being
  * registered and returns the verified fields to store on the new user.
- * With `required`, every contact given must come with a proof.
+ * With `required`, every contact given must come with a proof, except a
+ * phone number while SMS isn't set up on this server (see smsAvailable).
  */
 export async function applySignupProofs(
   tx: Tx,
@@ -47,7 +57,7 @@ export async function applySignupProofs(
   required: boolean,
 ): Promise<Pick<UserDoc, "emailVerifiedAt" | "phoneVerifiedAt" | "googleSub">> {
   const out: Pick<UserDoc, "emailVerifiedAt" | "phoneVerifiedAt" | "googleSub"> = { emailVerifiedAt: null, phoneVerifiedAt: null, googleSub: null };
-  if (input.phone && (required || input.phoneProof)) {
+  if (input.phone && ((required && smsAvailable()) || input.phoneProof)) {
     const doc = await consumeProof(tx, input.phoneProof, { channel: "sms", destination: input.phone });
     out.phoneVerifiedAt = doc.verifiedAt;
   }

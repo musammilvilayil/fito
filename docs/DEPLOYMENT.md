@@ -293,9 +293,11 @@ their contacts under **Account → Verification**.
 Codes expire after 10 minutes, allow 5 wrong tries, can be re-sent after
 45 seconds, are limited to 6 per email/phone per hour, and are stored only
 as hashes. Without a provider, development servers print codes to the
-terminal; production refuses to send (sign-up then shows "SMS codes aren't
-set up on this server yet"), so set the providers **before** deploying this
-change.
+terminal. In production, while SMS isn't set up, sign-up skips the phone
+code (the email code is still required when an email is given) and turns
+it on by itself once `MSG91_AUTH_KEY` and `MSG91_TEMPLATE_ID` are set.
+Forgot password and Account → Verification by phone say SMS isn't set up
+until then; email works as soon as Resend is.
 
 **Email (Resend).** Create an account at resend.com, add and verify your
 domain (it gives you DNS records to add), create an API key, then set
@@ -304,8 +306,8 @@ domain (it gives you DNS records to add), create an API key, then set
 **SMS (MSG91).** Indian SMS needs DLT registration. In MSG91, complete DLT,
 create an OTP template with the `##OTP##` variable (for example "Your FITO
 code is ##OTP##. It expires in 10 minutes."), get it approved, then set
-`MSG91_AUTH_KEY` and `MSG91_TEMPLATE_ID`. Whitelist your server's IP for the
-key if MSG91 asks.
+`MSG91_AUTH_KEY` and `MSG91_TEMPLATE_ID`. Turn off the IP whitelist on the key:
+Netlify and Vercel have no fixed IP.
 
 **Google.** In Google Cloud Console → APIs & Services: configure the OAuth
 consent screen (External, app name FITO, scopes `openid`, `email`,
