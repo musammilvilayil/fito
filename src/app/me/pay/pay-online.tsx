@@ -12,6 +12,7 @@ import { api, errorMessage } from "@/lib/api";
 import { formatDate, formatDateTime } from "@/shared/dates";
 import { durationLabel, type DurationUnit } from "@/shared/membership";
 import { formatINR } from "@/shared/money";
+import { UpiClaimList, UpiPayDialog, type UpiClaim, type UpiItem } from "./upi-pay";
 
 type Due = { membershipId: string; planName: string; startDate: string; endDate: string; duePaise: number; feePaise: number; chargePaise: number };
 type Renewal = {
@@ -76,6 +77,8 @@ function loadCheckout() {
  * FITO verifies the payment with Razorpay before recording it.
  */
 export function PayOnline({
+  mode,
+  upiClaims,
   enabled,
   feePercent,
   standardFeePercent,
@@ -85,6 +88,8 @@ export function PayOnline({
   renewals,
   recent,
 }: {
+  mode: "razorpay" | "upi" | "route" | "off";
+  upiClaims: UpiClaim[];
   enabled: boolean;
   feePercent: number;
   standardFeePercent: number;
@@ -98,6 +103,8 @@ export function PayOnline({
   const [busy, setBusy] = useState<string | null>(null);
   const [test, setTest] = useState<TestCheckout | null>(null);
   const [paid, setPaid] = useState<number | null>(null);
+  const [upiItem, setUpiItem] = useState<UpiItem | null>(null);
+  const upi = mode === "upi";
 
   async function confirm(order: Order, r: CheckoutResult) {
     try {
@@ -233,7 +240,9 @@ export function PayOnline({
   const feeNote = (base: number, fee: number) => (fee > 0 ? `${formatINR(base)} + ${formatINR(fee)} FITO fee` : null);
 
   if (!enabled) {
-    return (
+    return upiClaims.length > 0 ? (
+      <UpiClaimList claims={upiClaims} />
+    ) : (
       <Card>
         <EmptyState icon={CreditCard} title="Online payments aren't on" description="Your gym hasn't switched on online payments yet. Pay at the front desk; your receipt still shows in the app." />
       </Card>
@@ -295,7 +304,12 @@ export function PayOnline({
                     {feeNote(d.duePaise, d.feePaise) ? ` · ${feeNote(d.duePaise, d.feePaise)}` : ""}
                   </div>
                 </div>
-                <Button onClick={() => void start(d.membershipId, { purpose: "dues", membershipId: d.membershipId })} loading={busy === d.membershipId} disabled={busy !== null}>
+                <Button
+                  onClick={() =>
+                    upi
+                      ? setUpiItem({ purpose: "dues", membershipId: d.membershipId, label: `${d.planName} dues` })
+                      : void start(d.membershipId, { purpose: "dues", membershipId: d.membershipId })
+                  } loading={busy === d.membershipId} disabled={busy !== null}>
                   Pay {formatINR(d.chargePaise)}
                 </Button>
               </li>
@@ -307,7 +321,11 @@ export function PayOnline({
       <Card>
         <CardHeader
           title="Renew"
-          description={`Starts the day after your current membership ends. Pay once, or turn on autopay (UPI Autopay or card) and it renews by itself${feePercent === standardFeePercent ? "" : `; autopay includes the ${standardFeePercent}% FITO fee`}.`}
+          description={
+            mode === "route"
+              ? `Starts the day after your current membership ends. Pay once, or turn on autopay (UPI Autopay or card) and it renews by itself${feePercent === standardFeePercent ? "" : `; autopay includes the ${standardFeePercent}% FITO fee`}.`
+              : "Starts the day after your current membership ends."
+          }
         />
         {renewals.length === 0 ? (
           <CardBody className="text-sm text-ink-muted">No plans are open for online renewal. Ask the front desk.</CardBody>
@@ -324,7 +342,9 @@ export function PayOnline({
                   </div>
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  <Button variant="secondary" onClick={() => void start(r.planId, { purpose: "renewal", planId: r.planId })} loading={busy === r.planId} disabled={busy !== null}>
+                  <Button
+                    variant="secondary"
+                    onClick={() => (upi ? setUpiItem({ purpose: "renewal", planId: r.planId, label: `Renew: ${r.name}` }) : void start(r.planId, { purpose: "renewal", planId: r.planId }))} loading={busy === r.planId} disabled={busy !== null}>
                     <RefreshCw /> Renew {formatINR(r.chargePaise)}
                   </Button>
                   {r.autopayChargePaise !== null && !autopay && (
@@ -353,7 +373,12 @@ export function PayOnline({
         </Card>
       )}
 
-      <p className="text-[12.5px] leading-relaxed text-ink-subtle">Payments are processed by Razorpay. FITO never sees your card or UPI PIN.</p>
+      <UpiClaimList claims={upiClaims} />
+
+      <p className="text-[12.5px] leading-relaxed text-ink-subtle">
+        {upi ? "You pay the gym's UPI ID directly from your own UPI app. FITO never sees your UPI PIN." : "Payments are processed by Razorpay. FITO never sees your card or UPI PIN."}
+      </p>
+      {upiItem && <UpiPayDialog item={upiItem} onClose={() => setUpiItem(null)} />}
 
       <Dialog
         open={test !== null}

@@ -60,6 +60,18 @@ const schema = z.object({
   /** Secret set on the Razorpay webhook (Dashboard → Webhooks). */
   RAZORPAY_WEBHOOK_SECRET: optionalString,
   /**
+   * "Connect your Razorpay": a Razorpay Partners OAuth app. Gyms sign in to
+   * their own Razorpay account and members' payments settle straight into
+   * the gym's bank (FITO never holds the money and takes no fee on them).
+   * The redirect URL to whitelist is APP_URL/api/v1/payments/direct/razorpay/callback.
+   */
+  RAZORPAY_OAUTH_CLIENT_ID: optionalString,
+  RAZORPAY_OAUTH_CLIENT_SECRET: optionalString,
+  /** Webhook secret on the OAuth app (events from connected gyms' accounts). */
+  RAZORPAY_OAUTH_WEBHOOK_SECRET: optionalString,
+  /** test while Razorpay reviews the app; live once approved. */
+  RAZORPAY_OAUTH_MODE: z.enum(["test", "live"]).default("live"),
+  /**
    * FITO's fee on each online payment, in percent, added on top of the gym's
    * price (₹500 → member pays ₹535 at 7%). Razorpay's own fee is paid out of it.
    */

@@ -45,6 +45,7 @@ export const INDEXES: Partial<Record<CollectionName, IndexDef[]>> = {
     { key: { entranceToken: 1 }, options: { name: "gyms_entrance_token_key", unique: true, partialFilterExpression: { entranceToken: str } } },
     { key: { exitToken: 1 }, options: { name: "gyms_exit_token_key", unique: true, partialFilterExpression: { exitToken: str } } },
     { key: { name: 1 }, options: { name: "gyms_name_idx" } },
+    { key: { "directPay.razorpay.accountId": 1 }, options: { name: "gyms_direct_razorpay_idx", sparse: true } },
   ],
   gymStaff: [
     { key: { gymId: 1, userId: 1 }, options: { name: "gym_staff_gym_user_key", unique: true, partialFilterExpression: { userId: str } } },
@@ -83,6 +84,11 @@ export const INDEXES: Partial<Record<CollectionName, IndexDef[]>> = {
     { key: { gymId: 1, memberId: 1, createdAt: -1 }, options: { name: "online_orders_member_idx" } },
     { key: { gymId: 1, status: 1, settleOn: 1 }, options: { name: "online_orders_settle_idx" } },
     { key: { gatewayPaymentId: 1 }, options: { name: "online_orders_gateway_payment_key", unique: true, partialFilterExpression: { gatewayPaymentId: str } } },
+  ],
+  upiClaims: [
+    { key: { gymId: 1, utr: 1 }, options: { name: "upi_claims_utr_idx" } },
+    { key: { gymId: 1, status: 1, createdAt: -1 }, options: { name: "upi_claims_status_idx" } },
+    { key: { gymId: 1, memberId: 1, createdAt: -1 }, options: { name: "upi_claims_member_idx" } },
   ],
   autopays: [
     { key: { gatewaySubscriptionId: 1 }, options: { name: "autopays_gateway_subscription_key", unique: true } },

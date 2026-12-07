@@ -15,7 +15,8 @@ import { audit, auditPlatform } from "../audit";
 import { createMembership } from "../memberships/service";
 import { notifyMember, notifyStaff } from "../notifications/service";
 import { insertPayment, paidByMembership } from "./service";
-import { GatewayError, paymentGateway, type PaymentGateway } from "./gateway";
+import { GatewayError, paymentGateway, type GatewayPayment, type PaymentGateway } from "./gateway";
+import { directGateway, directView, myUpiClaims, payModeFor, upiPayment } from "./direct";
 import { autopayPeriod } from "@/shared/settlement";
 
 /*
@@ -82,7 +83,9 @@ export async function onlineEnabled(tx: Tx, gymId: string) {
 /** What the member can pay online: dues per membership, and plans to renew with. */
 export async function memberPayOptions(tx: Tx, ctx: GymContext & { memberId: string }) {
   const gym = await gymDoc(tx, ctx.gym.id);
-  const enabled = Boolean(gatewayFor(gym));
+  const mode = payModeFor(gym);
+  const direct = mode === "razorpay" || mode === "upi";
+  const enabled = mode !== "off";
   const memberships = await tx.memberships
     .find({ memberId: ctx.memberId, state: { $ne: "cancelled" } }, { projection: { planName: 1, totalPaise: 1, startDate: 1, endDate: 1 } })
     .sort({ startDate: -1 })
@@ -94,11 +97,11 @@ export async function memberPayOptions(tx: Tx, ctx: GymContext & { memberId: str
     .filter((d) => d.duePaise > 0);
   const hasAny = await tx.memberships.exists({ memberId: ctx.memberId });
   const plans = await activePlans(tx);
-  const fee = gymFeeTerms(gym);
+  const fee = direct ? { ...gymFeeTerms(gym), feePercent: 0, standardFeePercent: 0, inTrial: false } : gymFeeTerms(gym);
   const renewals = plans.map((p) => {
     const b = quote(p, !hasAny);
     const c = onlineCharge(b.total, fee.feePercent);
-    const autopay = autopayPeriod(p.durationUnit, p.durationValue) ? onlineCharge(p.pricePaise, fee.standardFeePercent) : null;
+    const autopay = !direct && autopayPeriod(p.durationUnit, p.durationValue) ? onlineCharge(p.pricePaise, fee.standardFeePercent) : null;
     return {
       planId: p._id,
       name: p.name,
@@ -112,8 +115,12 @@ export async function memberPayOptions(tx: Tx, ctx: GymContext & { memberId: str
     };
   });
   const recent = await tx.onlineOrders.find({ memberId: ctx.memberId, status: "paid" }).sort({ paidAt: -1 }).limit(5).toArray();
+  const upi = mode === "upi" && gym.directPay?.upi ? { vpa: gym.directPay.upi.vpa, payeeName: gym.directPay.upi.payeeName } : null;
   return {
     enabled,
+    mode,
+    upi,
+    upiClaims: mode === "upi" || (await tx.upiClaims.exists({ memberId: ctx.memberId })) ? await myUpiClaims(tx, ctx) : [],
     gymName: gym.name,
     feePercent: fee.feePercent,
     standardFeePercent: fee.standardFeePercent,
@@ -147,11 +154,9 @@ export type OrderRequest = { purpose: "dues"; membershipId: string } | { purpose
  * Step 1: the amount and split, decided inside the gym. The gateway call
  * happens outside the database transaction (see createOnlineOrder).
  */
-async function priceOrder(tx: Tx, ctx: GymContext & { memberId: string }, req: OrderRequest) {
+export async function priceItem(tx: Tx, ctx: GymContext & { memberId: string }, req: OrderRequest) {
   const gym = await gymDoc(tx, ctx.gym.id);
-  const g = gatewayFor(gym);
-  if (!g) throw badRequest(`${gym.name} doesn't take online payments yet. Please pay at the front desk.`);
-  const member = await tx.members.findOne({ _id: ctx.memberId }, { projection: { status: 1, fullName: 1 } });
+  const member = await tx.members.findOne({ _id: ctx.memberId }, { projection: { status: 1, fullName: 1, memberCode: 1 } });
   if (!member) throw notFound("Member not found.");
   if (member.status === "inactive") throw badRequest("Your membership is paused. Please talk to the front desk.");
 
@@ -178,9 +183,28 @@ async function priceOrder(tx: Tx, ctx: GymContext & { memberId: string }, req: O
   }
   // Razorpay's minimum is ₹1.
   if (amountPaise < 100) throw badRequest("Online payments start at ₹1. Please pay at the front desk.");
+  return { gym, member, amountPaise, membershipId, planId, description };
+}
+
+/** The UPI screen for one item: the gym's UPI ID and a fixed-amount link. */
+export async function upiQuote(tx: Tx, ctx: GymContext & { memberId: string }, req: OrderRequest) {
+  const p = await priceItem(tx, ctx, req);
+  if (payModeFor(p.gym) !== "upi") throw badRequest(`${p.gym.name} doesn't take UPI payments in the app right now.`);
+  return upiPayment(p.gym, p, (p.member as { memberCode?: string }).memberCode ?? null);
+}
+
+async function priceOrder(tx: Tx, ctx: GymContext & { memberId: string }, req: OrderRequest) {
+  const { gym, member, amountPaise, membershipId, planId, description } = await priceItem(tx, ctx, req);
+  const mode = payModeFor(gym);
+  if (mode === "razorpay") {
+    const terms = { ...gymFeeTerms(gym), feePercent: 0, inTrial: false };
+    return { g: null, direct: true as const, charge: onlineCharge(amountPaise, 0), membershipId, planId, description, terms, settleOn: terms.today, gymName: gym.name, memberName: member.fullName };
+  }
+  const g = mode === "route" ? gatewayFor(gym) : null;
+  if (!g) throw badRequest(`${gym.name} doesn't take card or net banking payments in the app. ${mode === "upi" ? "Pay by UPI instead." : "Please pay at the front desk."}`);
   const terms = gymFeeTerms(gym);
   const charge = onlineCharge(amountPaise, terms.feePercent);
-  return { g, charge, membershipId, planId, description, terms, settleOn: settlementDateFor(terms.today, terms.settlementDay), gymName: gym.name, memberName: member.fullName };
+  return { g, direct: false as const, charge, membershipId, planId, description, terms, settleOn: settlementDateFor(terms.today, terms.settlementDay), gymName: gym.name, memberName: member.fullName };
 }
 
 /** Noon IST on the settlement day, as Razorpay's on_hold_until. */
@@ -192,14 +216,29 @@ export function releaseAt(settleOn: ISODate) {
 export async function createOnlineOrder(ctx: GymContext & { memberId: string }, req: OrderRequest) {
   const p = await inGym(ctx, (tx) => priceOrder(tx, ctx, req));
   const orderId = randomUUID();
+  const notes = { fito_order_id: orderId, gym_id: ctx.gym.id, member_id: ctx.memberId, purpose: req.purpose };
   let order;
+  let gatewayName: OnlineOrderDoc["gateway"];
+  let account: string;
+  let publicKey: string;
   try {
-    order = await p.g.gateway.createOrder({
-      amountPaise: p.charge.chargePaise,
-      receipt: orderId,
-      notes: { fito_order_id: orderId, gym_id: ctx.gym.id, member_id: ctx.memberId, purpose: req.purpose },
-      transfer: { account: p.g.account, amountPaise: p.charge.basePaise, onHoldUntil: releaseAt(p.settleOn) },
-    });
+    if (p.direct) {
+      const dg = await directGateway(ctx.gym.id);
+      order = await dg.createOrder({ amountPaise: p.charge.chargePaise, receipt: orderId, notes });
+      gatewayName = "razorpay_direct";
+      account = dg.accountId;
+      publicKey = dg.publicKey;
+    } else {
+      order = await p.g.gateway.createOrder({
+        amountPaise: p.charge.chargePaise,
+        receipt: orderId,
+        notes,
+        transfer: { account: p.g.account, amountPaise: p.charge.basePaise, onHoldUntil: releaseAt(p.settleOn) },
+      });
+      gatewayName = p.g.gateway.name;
+      account = p.g.account;
+      publicKey = p.g.gateway.publicKey;
+    }
   } catch (err) {
     if (err instanceof GatewayError) throw badRequest("The payment service couldn't start this payment. Please try again in a minute, or pay at the front desk.");
     throw err;
@@ -220,9 +259,9 @@ export async function createOnlineOrder(ctx: GymContext & { memberId: string }, 
       trial: p.terms.inTrial,
       gatewayFeePaise: null,
       transferError: null,
-      gateway: p.g.gateway.name,
+      gateway: gatewayName,
       gatewayOrderId: order.id,
-      linkedAccountId: p.g.account,
+      linkedAccountId: account,
       status: "created",
       gatewayPaymentId: null,
       paymentId: null,
@@ -235,8 +274,8 @@ export async function createOnlineOrder(ctx: GymContext & { memberId: string }, 
   });
   return {
     orderId,
-    provider: p.g.gateway.name,
-    key: p.g.gateway.publicKey,
+    provider: gatewayName === "fake" ? ("fake" as const) : ("razorpay" as const),
+    key: publicKey,
     gatewayOrderId: order.id,
     amountPaise: p.charge.chargePaise,
     basePaise: p.charge.basePaise,
@@ -269,7 +308,10 @@ export function systemContext(gym: GymDoc, user: { id: string; fullName: string 
  * once (browser callback and webhook): the second call changes nothing.
  */
 export async function completeOnlineOrder(gymId: string, gatewayOrderId: string, gatewayPaymentId: string) {
-  const gateway = paymentGateway();
+  const known = await withScope({ gymId }, (tx) => tx.onlineOrders.findOne({ gatewayOrderId }, { projection: { gateway: 1 } }));
+  if (!known) throw notFound("Order not found.");
+  const direct = known.gateway === "razorpay_direct";
+  const gateway: { fetchPayment(id: string): Promise<GatewayPayment> } | null = direct ? await directGateway(gymId) : paymentGateway();
   if (!gateway) throw badRequest("Online payments are off.");
   const payment = await gateway.fetchPayment(gatewayPaymentId);
   if (payment.orderId !== gatewayOrderId) throw badRequest("This payment doesn't belong to that order.");
@@ -311,6 +353,7 @@ export async function completeOnlineOrder(gymId: string, gatewayOrderId: string,
       gatewayPaymentId,
       method: payment.method,
       settleOn: order.settleOn,
+      direct,
     });
     const now = new Date();
     await tx.onlineOrders.updateOne(
@@ -321,7 +364,7 @@ export async function completeOnlineOrder(gymId: string, gatewayOrderId: string,
     await notifyStaff(tx, gymId, ["owner", "manager", "receptionist"], {
       type: "payment.online",
       title: `${user?.fullName ?? "A member"} paid ${amount} online`,
-      body: `Receipt ${recorded.receiptNumber}. Settles to your bank on ${order.settleOn}.`,
+      body: direct ? `Receipt ${recorded.receiptNumber}. Paid into your Razorpay account.` : `Receipt ${recorded.receiptNumber}. Settles to your bank on ${order.settleOn}.`,
       link: `/members/${order.memberId}`,
     });
     await notifyMember(tx, ctx, order.memberId, { type: "payment.online", title: `Payment received: ${amount}`, body: `Receipt ${recorded.receiptNumber}.`, link: "/me/profile" });
@@ -330,9 +373,10 @@ export async function completeOnlineOrder(gymId: string, gatewayOrderId: string,
   });
 
   // Remember the Route transfer id for support (best effort; Razorpay creates it on capture).
-  if (result.created) {
+  const routeGateway = direct ? null : paymentGateway();
+  if (result.created && routeGateway) {
     try {
-      const transfers = await gateway.fetchTransfers(gatewayPaymentId);
+      const transfers = await routeGateway.fetchTransfers(gatewayPaymentId);
       if (transfers[0]) await withScope({ gymId }, (tx) => tx.onlineOrders.updateOne({ gatewayOrderId }, { $set: { transferId: transfers[0]!.id } }));
     } catch (err) {
       logger.warn("online_transfer_lookup_failed", { error: (err as Error).message });
@@ -345,7 +389,7 @@ export async function completeOnlineOrder(gymId: string, gatewayOrderId: string,
 export async function recordOnlinePayment(
   tx: Tx,
   ctx: GymContext,
-  p: { memberId: string; membershipId: string; basePaise: number; feePaise: number; gateway: string; gatewayPaymentId: string; method: string | null; settleOn: ISODate },
+  p: { memberId: string; membershipId: string; basePaise: number; feePaise: number; gateway: string; gatewayPaymentId: string; method: string | null; settleOn: ISODate; direct?: boolean },
 ) {
   const fee = p.feePaise > 0 ? ` Member also paid ₹${(p.feePaise / 100).toLocaleString("en-IN")} FITO fee.` : "";
   const recorded = await insertPayment(tx, ctx, {
@@ -354,7 +398,7 @@ export async function recordOnlinePayment(
     amountPaise: p.basePaise,
     method: "online",
     reference: p.gatewayPaymentId,
-    notes: `Paid online (${p.method ?? "Razorpay"}). Settles to the gym on ${p.settleOn}.${fee}`,
+    notes: p.direct ? `Paid online (${p.method ?? "Razorpay"}) into the gym's Razorpay account.` : `Paid online (${p.method ?? "Razorpay"}). Settles to the gym on ${p.settleOn}.${fee}`,
     paidOn: null,
   });
   await tx.payments.updateOne({ _id: recorded.id }, { $set: { gateway: p.gateway, gatewayPaymentId: p.gatewayPaymentId } });
@@ -363,10 +407,10 @@ export async function recordOnlinePayment(
 
 /** The member's browser reports a finished checkout. */
 export async function confirmCheckout(ctx: GymContext & { memberId: string }, input: { orderId: string; gatewayPaymentId: string; signature: string }) {
-  const gateway = paymentGateway();
-  if (!gateway) throw badRequest("Online payments are off.");
   const order = await inGym(ctx, (tx) => tx.onlineOrders.findOne({ _id: input.orderId, memberId: ctx.memberId }));
   if (!order) throw notFound("Order not found.");
+  const gateway = order.gateway === "razorpay_direct" ? await directGateway(ctx.gym.id) : paymentGateway();
+  if (!gateway) throw badRequest("Online payments are off.");
   if (!gateway.verifyCheckout({ orderId: order.gatewayOrderId, paymentId: input.gatewayPaymentId, signature: input.signature })) {
     throw forbidden("This payment couldn't be verified. If money left your account, it will show up within a few minutes, or contact the gym.");
   }
@@ -415,7 +459,7 @@ export async function gymPayouts(tx: Tx, ctx: GymContext) {
   const today = todayIn(gym.timezone);
   const months = await tx.onlineOrders
     .aggregate<{ _id: string; count: number; gross: number; fee: number; share: number }>([
-      { $match: { status: "paid" } },
+      { $match: { status: "paid", gateway: { $ne: "razorpay_direct" } } },
       { $group: { _id: "$settleOn", count: { $sum: 1 }, gross: { $sum: "$amountPaise" }, fee: { $sum: "$platformFeePaise" }, share: { $sum: "$gymSharePaise" } } },
       { $sort: { _id: -1 } },
       { $limit: 24 },
@@ -429,6 +473,7 @@ export async function gymPayouts(tx: Tx, ctx: GymContext) {
   const autopayCount = await tx.autopays.countDocuments({ status: { $in: ["authenticated", "active", "pending"] } });
   return {
     payouts: gym.payouts ?? null,
+    direct: directView(gym),
     autopayCount,
     gatewayReady: Boolean(paymentGateway()),
     terms,
@@ -453,6 +498,7 @@ export async function gymPayouts(tx: Tx, ctx: GymContext) {
       purpose: r.purpose,
       paidAt: r.paidAt,
       settleOn: r.settleOn,
+      direct: r.gateway === "razorpay_direct",
       gatewayPaymentId: r.gatewayPaymentId,
     })),
   };

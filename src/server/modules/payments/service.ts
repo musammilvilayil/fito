@@ -121,7 +121,8 @@ export async function refundPayment(tx: Tx, ctx: GymContext, paymentId: string, 
   requirePermission(ctx, "payments.void");
   const original = await getPayment(tx, ctx, paymentId);
   if (original.kind !== "payment" || original.status !== "completed") throw badRequest("Only completed payments can be refunded.");
-  if (original.gateway) {
+  // Paid into the gym's own Razorpay: the gym refunds there and records it here.
+  if (original.gateway && original.gateway !== "razorpay_direct") {
     throw badRequest("Online payments are refunded through FITO support, so the refund also comes back out of your settlement. Contact FITO support with the receipt number.");
   }
   const refundable = original.amountPaise - (await refundedSoFar(tx, ctx, paymentId));
