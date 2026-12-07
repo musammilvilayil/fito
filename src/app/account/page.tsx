@@ -60,7 +60,7 @@ export default async function AccountPage() {
             </p>
           </CardBody>
         </Card>
-        <VerifyContacts initial={verification} phoneLabel={session.user.phone ? formatPhone(session.user.phone) : null} />
+        <VerifyContacts initial={verification} />
         <NotificationSettings initial={prefs} />
         <DeviceSecurity
           locked={locked}

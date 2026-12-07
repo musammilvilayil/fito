@@ -15,12 +15,10 @@ export function RegisterForm({
   needsCode,
   google = null,
   intro,
-  smsEnabled = true,
 }: {
   needsCode: boolean;
   google?: GooglePrefill;
   intro?: React.ReactNode;
-  smsEnabled?: boolean;
 }) {
   const router = useRouter();
   const { form, formError, run, errors, submitting } = useApiForm(registerSchema, {
@@ -44,7 +42,7 @@ export function RegisterForm({
       setFinishError(null);
       try {
         await api("/auth/register", {
-          body: { ...step.values, phoneProof: proofs.phoneProof, emailProof: google ? google.proof : proofs.emailProof },
+          body: { ...step.values, emailProof: google ? google.proof : proofs.emailProof },
         });
         router.replace("/dashboard");
         router.refresh();
@@ -76,7 +74,6 @@ export function RegisterForm({
           e.preventDefault();
           void run(async (values) => {
             const contacts: Contact[] = [];
-            if (values.phone && smsEnabled) contacts.push({ channel: "sms", value: String(values.phone) });
             if (values.email && !google) contacts.push({ channel: "email", value: String(values.email) });
             if (contacts.length === 0) {
               // Only a Google email: nothing more to verify.
@@ -111,7 +108,7 @@ export function RegisterForm({
           label="Mobile number"
           htmlFor="phone"
           error={fieldError(errors, "phone")}
-          hint={smsEnabled ? "Used to sign in. We'll text you a code" : "Used to sign in"}
+          hint="Used to sign in"
         >
           <Input id="phone" type="tel" autoComplete="tel" placeholder="98470 12345" aria-invalid={!!errors.phone} {...reg("phone")} />
         </Field>

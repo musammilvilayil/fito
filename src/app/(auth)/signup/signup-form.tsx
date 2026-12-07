@@ -16,12 +16,10 @@ export function SignupForm({
   add = false,
   google = null,
   intro,
-  smsEnabled = true,
 }: {
   add?: boolean;
   google?: GooglePrefill;
   intro?: React.ReactNode;
-  smsEnabled?: boolean;
 }) {
   const router = useRouter();
   const { form, formError, run, errors, submitting } = useApiForm(memberSignupSchema, {
@@ -42,7 +40,7 @@ export function SignupForm({
       setFinishError(null);
       try {
         await api(add ? "/auth/signup?add=1" : "/auth/signup", {
-          body: { ...step.values, phoneProof: proofs.phoneProof, emailProof: google ? google.proof : proofs.emailProof },
+          body: { ...step.values, emailProof: google ? google.proof : proofs.emailProof },
         });
         router.replace("/join");
         router.refresh();
@@ -73,11 +71,11 @@ export function SignupForm({
         onSubmit={(e) => {
           e.preventDefault();
           void run(async (values) => {
-            const contacts: Contact[] = smsEnabled ? [{ channel: "sms", value: String(values.phone) }] : [];
+            const contacts: Contact[] = [];
             // A Google email is already verified.
             if (values.email && !google) contacts.push({ channel: "email", value: String(values.email) });
             if (contacts.length === 0) {
-              // Nothing to verify by code (SMS not set up yet, no email or a Google email).
+              // Nothing to verify by code (no email, or a Google email).
               await api(add ? "/auth/signup?add=1" : "/auth/signup", { body: { ...values, emailProof: google?.proof } });
               router.replace("/join");
               router.refresh();
@@ -96,7 +94,7 @@ export function SignupForm({
           htmlFor="phone"
           required
           error={fieldError(errors, "phone")}
-          hint={smsEnabled ? "We'll text you a code to confirm it" : "Used to sign in and by your gym to reach you"}
+          hint="Used to sign in and by your gym to reach you"
         >
           <Input id="phone" type="tel" autoComplete="tel" placeholder="98470 12345" aria-invalid={!!errors.phone} {...reg("phone")} />
         </Field>

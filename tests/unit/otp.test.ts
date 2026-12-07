@@ -33,9 +33,9 @@ describe("one-time codes", () => {
   });
 
   it("validates sign-up and reset input", () => {
-    expect(otpSendSchema.safeParse({ channel: "sms", destination: "98470 12345" }).data).toEqual({ channel: "sms", destination: "+919847012345" });
     expect(otpSendSchema.safeParse({ channel: "email", destination: "Me@Example.com" }).data).toEqual({ channel: "email", destination: "me@example.com" });
-    expect(otpSendSchema.safeParse({ channel: "sms", destination: "123" }).success).toBe(false);
+    // Codes go by email only.
+    expect(otpSendSchema.safeParse({ channel: "sms", destination: "98470 12345" }).success).toBe(false);
     expect(otpVerifySchema.safeParse({ challengeId: "x".repeat(24), code: "12345" }).success).toBe(false);
     expect(otpVerifySchema.safeParse({ challengeId: "x".repeat(24), code: "123456" }).success).toBe(true);
     expect(forgotResetSchema.safeParse({ challengeId: "x".repeat(24), code: "123456", password: "short" }).success).toBe(false);
