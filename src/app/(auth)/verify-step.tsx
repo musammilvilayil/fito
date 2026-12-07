@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Mail, MessageSquareText } from "lucide-react";
+import { Check, Mail } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { OtpInput } from "@/components/fx/otp-input";
 import { Button } from "@/components/ui/button";
@@ -8,8 +8,8 @@ import { FormError } from "@/components/ui/form";
 import { api, errorMessage } from "@/lib/api";
 import { cn } from "@/lib/cn";
 
-export type Contact = { channel: "email" | "sms"; value: string };
-export type Proofs = { emailProof?: string; phoneProof?: string };
+export type Contact = { channel: "email"; value: string };
+export type Proofs = { emailProof?: string };
 
 type Challenge = { challengeId: string; sentTo: string; resendInSeconds: number };
 type Row = {
@@ -92,17 +92,14 @@ export function VerifyStep({
   useEffect(() => {
     if (!allVerified || done.current) return;
     done.current = true;
-    onVerified({
-      emailProof: rows.email?.proof,
-      phoneProof: rows.sms?.proof,
-    });
+    onVerified({ emailProof: rows.email?.proof });
   }, [allVerified, rows, onVerified]);
 
   return (
     <div className="space-y-5">
       {contacts.map((c, idx) => {
         const row = rows[c.channel]!;
-        const Icon = c.channel === "email" ? Mail : MessageSquareText;
+        const Icon = Mail;
         const wait = row.resendAt ? Math.max(0, Math.ceil((row.resendAt - now) / 1000)) : 0;
         const verified = row.status === "verified";
         return (
@@ -112,7 +109,7 @@ export function VerifyStep({
                 {verified ? <Check className="size-4" /> : <Icon className="size-4" />}
               </span>
               <div className="min-w-0 text-[13.5px] leading-snug">
-                <div className="font-medium text-ink">{c.channel === "email" ? "Email code" : "SMS code"}</div>
+                <div className="font-medium text-ink">Email code</div>
                 <div className="truncate text-ink-muted">
                   {row.status === "sending"
                     ? "Sending…"
@@ -133,7 +130,7 @@ export function VerifyStep({
                   error={row.error}
                   disabled={row.status !== "sent"}
                   autoFocus={idx === 0}
-                  label={c.channel === "email" ? "Email code" : "SMS code"}
+                  label="Email code"
                 />
                 <div className="mt-2.5 text-[12.5px] text-ink-subtle">
                   {row.status === "checking" ? (
@@ -166,7 +163,7 @@ export function VerifyStep({
         </Button>
         {finishing && <span className="text-[13px] text-ink-muted">Creating your account…</span>}
         {!finishing && finishError && (
-          <Button type="button" onClick={() => onVerified({ emailProof: rows.email?.proof, phoneProof: rows.sms?.proof })}>
+          <Button type="button" onClick={() => onVerified({ emailProof: rows.email?.proof })}>
             Try again
           </Button>
         )}

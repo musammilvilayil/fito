@@ -10,7 +10,7 @@ import { fieldError, useApiForm } from "@/lib/use-api-form";
 import { forgotStartSchema } from "@/shared/schemas/auth";
 import { StepDots } from "../step-dots";
 
-type Challenge = { challengeId: string; channel: "email" | "sms"; sentTo: string; resendInSeconds: number };
+type Challenge = { challengeId: string; channel: "email"; sentTo: string; resendInSeconds: number };
 
 export function ForgotForm({ initial = "" }: { initial?: string }) {
   const router = useRouter();
@@ -56,7 +56,7 @@ export function ForgotForm({ initial = "" }: { initial?: string }) {
         }}
       >
         <StepDots step={1} total={2} label="Find your account" />
-        <Field label="Email or mobile number" htmlFor="identifier" error={fieldError(errors, "identifier")} hint="We'll send a 6-digit code there">
+        <Field label="Email or mobile number" htmlFor="identifier" error={fieldError(errors, "identifier")} hint="We'll email a 6-digit code to your account's email">
           <Input id="identifier" autoComplete="username" inputMode="email" placeholder="you@example.com or 98470 12345" aria-invalid={!!errors.identifier} {...form.register("identifier")} />
         </Field>
         <FormError message={formError} />
@@ -95,7 +95,7 @@ export function ForgotForm({ initial = "" }: { initial?: string }) {
     >
       <StepDots step={2} total={2} label="Choose a new password" />
       <p className="text-[14px] leading-relaxed text-ink-muted">
-        If an account uses <span className="font-medium text-ink">{identifier}</span>, we sent a code to{" "}
+        If an account uses <span className="font-medium text-ink">{identifier}</span>, we emailed a code to{" "}
         <span className="font-medium text-ink">{challenge.sentTo}</span>. It expires in 10 minutes.
       </p>
       <div>

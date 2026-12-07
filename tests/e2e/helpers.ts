@@ -20,12 +20,18 @@ export function testPhone(): string {
 }
 
 /**
- * Sign-up step 2: enters the code in every "SMS code" / "Email code" box.
+ * Sign-up step 2: enters the code in the "Email code" box, if there is one.
  * The test server runs with OTP_DELIVERY=fake, where every code is 000000.
  */
 export async function enterOtpCodes(page: Page) {
   const groups = page.getByRole("group", { name: /code$/ });
-  await expect(groups.first()).toBeVisible();
+  // Without an email (codes go by email only) sign-up skips this step.
+  const shown = await groups
+    .first()
+    .waitFor({ timeout: 5000 })
+    .then(() => true)
+    .catch(() => false);
+  if (!shown) return;
   for (let left = await groups.count(); left > 0; left--) {
     await groups.first().getByRole("textbox").first().fill("000000");
     await expect(groups).toHaveCount(left - 1);

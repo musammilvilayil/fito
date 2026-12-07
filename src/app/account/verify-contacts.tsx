@@ -1,6 +1,6 @@
 "use client";
 
-import { BadgeCheck, Mail, MessageSquareText } from "lucide-react";
+import { BadgeCheck, Mail } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { OtpInput } from "@/components/fx/otp-input";
@@ -12,15 +12,15 @@ import { cn } from "@/lib/cn";
 type Status = { email: string | null; phone: string | null; emailVerified: boolean; phoneVerified: boolean; google: boolean };
 type Challenge = { challengeId: string; sentTo: string };
 
-/** Account → verify the email and mobile number with a one-time code. */
-export function VerifyContacts({ initial, phoneLabel }: { initial: Status; phoneLabel: string | null }) {
+/** Account → verify the email with a one-time code (codes go by email only). */
+export function VerifyContacts({ initial }: { initial: Status }) {
   const [status, setStatus] = useState(initial);
-  const [open, setOpen] = useState<{ channel: "email" | "sms"; challenge: Challenge } | null>(null);
+  const [open, setOpen] = useState<{ channel: "email"; challenge: Challenge } | null>(null);
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
-  async function send(channel: "email" | "sms") {
+  async function send(channel: "email") {
     setBusy(channel);
     setError(null);
     try {
@@ -41,7 +41,7 @@ export function VerifyContacts({ initial, phoneLabel }: { initial: Status; phone
       const next = await api<Status>("/auth/verify-contact/confirm", { body: { challengeId: open.challenge.challengeId, code: value } });
       setStatus(next);
       setOpen(null);
-      toast.success(open.channel === "email" ? "Email verified" : "Mobile number verified");
+      toast.success("Email verified");
     } catch (err) {
       setError(errorMessage(err));
       setCode("");
@@ -51,7 +51,6 @@ export function VerifyContacts({ initial, phoneLabel }: { initial: Status; phone
   }
 
   const rows = [
-    { channel: "sms" as const, icon: MessageSquareText, label: "Mobile number", value: phoneLabel, verified: status.phoneVerified },
     { channel: "email" as const, icon: Mail, label: "Email", value: status.email, verified: status.emailVerified },
   ].filter((r) => r.value);
 

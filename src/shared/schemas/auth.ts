@@ -23,18 +23,18 @@ const otpCode = z
   .trim()
   .regex(/^\d{6}$/, "Enter the 6-digit code");
 
-/** Send a sign-up code to an email or phone that isn't on FITO yet. */
-export const otpSendSchema = z.discriminatedUnion("channel", [
-  z.object({ channel: z.literal("email"), destination: optionalEmailField.refine((v) => Boolean(v), "Enter your email") }),
-  z.object({ channel: z.literal("sms"), destination: optionalPhoneField.refine((v) => Boolean(v), "Enter your mobile number") }),
-]);
+/** Send a sign-up code to an email that isn't on FITO yet (codes go by email only). */
+export const otpSendSchema = z.object({
+  channel: z.literal("email"),
+  destination: optionalEmailField.refine((v) => Boolean(v), "Enter your email"),
+});
 export const otpVerifySchema = z.object({ challengeId: z.string().min(10).max(80), code: otpCode });
 
-/** Signed-in: verify the account's own email or phone. */
-export const verifyContactSendSchema = z.object({ channel: z.enum(["email", "sms"]) });
+/** Signed-in: verify the account's own email. */
+export const verifyContactSendSchema = z.object({ channel: z.literal("email") });
 export const verifyContactConfirmSchema = otpVerifySchema;
 
-/** Forgot password: a code to the account's email or phone, then a new password. */
+/** Forgot password: the person types their email or mobile; a code goes to the account's email. */
 export const forgotStartSchema = z.object({
   identifier: z.string().trim().min(1, "Enter your email or mobile number").max(200),
 });

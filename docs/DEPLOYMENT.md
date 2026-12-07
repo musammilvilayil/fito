@@ -58,7 +58,6 @@ list with comments.
 | `SETTLEMENT_DAY` | optional | Day of the month gyms are paid for the previous month's online payments, default `5`. |
 | `RESEND_API_KEY` | for sign-up | Sends email codes (sign-up, verify email, forgot password) through [Resend](https://resend.com). See "Sign-up codes and Google sign-in" below. |
 | `EMAIL_FROM` | with Resend | Sender, on a domain verified in Resend, e.g. `FITO <no-reply@yourdomain.in>`. |
-| `MSG91_AUTH_KEY`, `MSG91_TEMPLATE_ID` | for sign-up | Sends SMS codes through MSG91 with a DLT-approved OTP template. |
 | `OTP_DELIVERY` | optional | Leave as `auto`. `console` prints codes to the server log (development). `fake` makes every code `000000` and sends nothing: automated tests only, never in production. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | optional | Turns on "Continue with Google". Without them the button is hidden. |
 
@@ -285,29 +284,21 @@ only counts, tokens and cost, never prompts or photos.
 
 ## Sign-up codes and Google sign-in
 
-New accounts confirm their mobile number by SMS and, when they give one,
-their email by a 6-digit code. Forgot password sends a code to the email
-or mobile number the person types. People already signed in can verify
-their contacts under **Account → Verification**.
+FITO sends every code by email; there are no SMS codes. New accounts that
+give an email confirm it with a 6-digit code (a Google email needs none).
+Forgot password accepts the email or the mobile number on the account, and
+either way the code goes to the account's email; an account with only a
+mobile number has no email to send to, so its staff or gym resets it with a
+reset link instead. People already signed in can verify their email under
+**Account → Verification**.
 
 Codes expire after 10 minutes, allow 5 wrong tries, can be re-sent after
-45 seconds, are limited to 6 per email/phone per hour, and are stored only
-as hashes. Without a provider, development servers print codes to the
-terminal. In production, while SMS isn't set up, sign-up skips the phone
-code (the email code is still required when an email is given) and turns
-it on by itself once `MSG91_AUTH_KEY` and `MSG91_TEMPLATE_ID` are set.
-Forgot password and Account → Verification by phone say SMS isn't set up
-until then; email works as soon as Resend is.
+45 seconds, are limited to 6 per email per hour, and are stored only as
+hashes. Without a provider, development servers print codes to the terminal.
 
 **Email (Resend).** Create an account at resend.com, add and verify your
 domain (it gives you DNS records to add), create an API key, then set
 `RESEND_API_KEY` and `EMAIL_FROM`.
-
-**SMS (MSG91).** Indian SMS needs DLT registration. In MSG91, complete DLT,
-create an OTP template with the `##OTP##` variable (for example "Your FITO
-code is ##OTP##. It expires in 10 minutes."), get it approved, then set
-`MSG91_AUTH_KEY` and `MSG91_TEMPLATE_ID`. Turn off the IP whitelist on the key:
-Netlify and Vercel have no fixed IP.
 
 **Google.** In Google Cloud Console → APIs & Services: configure the OAuth
 consent screen (External, app name FITO, scopes `openid`, `email`,

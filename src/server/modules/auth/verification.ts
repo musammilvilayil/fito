@@ -7,22 +7,13 @@ import type { UserDoc } from "../../db/types";
 import { badRequest, conflict } from "../../errors";
 import { logger } from "../../logger";
 import { checkOtp, consumeProof, issueOtp, issueProof, maskDestination } from "./otp";
-import { deliveryMode, type OtpChannel } from "./otp-delivery";
+import type { OtpChannel } from "./otp-delivery";
 
 type Meta = { ip: string; userAgent: string | null };
 
 const fieldOf = (channel: OtpChannel) => (channel === "email" ? "email" : "phone");
 
 /* ------------------------------------------------------------- sign-up */
-
-/**
- * Whether SMS codes can be sent. Until an SMS provider is set up in
- * production, sign-up skips phone verification (email is still checked) so
- * people can keep registering; it switches on by itself once the keys are added.
- */
-export function smsAvailable() {
-  return deliveryMode("sms") !== "off";
-}
 
 /** Step 1 of sign-up: a code to an email or phone that no FITO account uses yet. */
 export async function startSignupOtp(input: { channel: OtpChannel; destination: string }, meta: Meta) {
@@ -49,7 +40,7 @@ export async function confirmSignupOtp(input: { challengeId: string; code: strin
  * Inside the sign-up transaction: consumes the proofs for the contacts being
  * registered and returns the verified fields to store on the new user.
  * With `required`, every contact given must come with a proof, except a
- * phone number while SMS isn't set up on this server (see smsAvailable).
+ * phone number: FITO sends codes by email only, so phones aren't verified by code.
  */
 export async function applySignupProofs(
   tx: Tx,
@@ -57,10 +48,6 @@ export async function applySignupProofs(
   required: boolean,
 ): Promise<Pick<UserDoc, "emailVerifiedAt" | "phoneVerifiedAt" | "googleSub">> {
   const out: Pick<UserDoc, "emailVerifiedAt" | "phoneVerifiedAt" | "googleSub"> = { emailVerifiedAt: null, phoneVerifiedAt: null, googleSub: null };
-  if (input.phone && ((required && smsAvailable()) || input.phoneProof)) {
-    const doc = await consumeProof(tx, input.phoneProof, { channel: "sms", destination: input.phone });
-    out.phoneVerifiedAt = doc.verifiedAt;
-  }
   if (input.email && (required || input.emailProof)) {
     const doc = await consumeProof(tx, input.emailProof, { channel: "email", destination: input.email });
     out.emailVerifiedAt = doc.verifiedAt;
@@ -112,22 +99,33 @@ export async function confirmVerifyContact(session: SessionInfo, input: { challe
 /* ----------------------------------------------------- forgot password */
 
 /**
- * Sends a reset code to the email or phone the person typed. The answer is
- * the same whether or not an account exists (no account enumeration).
+ * Sends a reset code to the account's email. The person can type their email
+ * or their mobile number; either way the code goes to the email on the
+ * account (FITO doesn't send SMS codes). For an email the answer is the same
+ * whether or not an account exists (no account enumeration).
  */
 export async function startPasswordReset(identifier: string, meta: Meta) {
   await rateLimit(`forgot:ip:${meta.ip}`, 20, 3600);
   const trimmed = identifier.trim();
   const isEmail = trimmed.includes("@");
-  const channel: OtpChannel = isEmail ? "email" : "sms";
-  const destination = isEmail ? trimmed.toLowerCase() : normalizePhone(trimmed);
-  if (!destination) {
+  const typed = isEmail ? trimmed.toLowerCase() : normalizePhone(trimmed);
+  if (!typed) {
     throw badRequest("Enter a valid email or mobile number.", { fieldErrors: { identifier: "Enter a valid email or mobile number" } });
   }
   const user = await withoutTransaction({}, (tx) =>
-    tx.users.findOne(isEmail ? { email: destination } : { phone: destination }, { projection: { _id: 1 } }),
+    tx.users.findOne(isEmail ? { email: typed } : { phone: typed }, { projection: { _id: 1, email: 1 } }),
   );
-  return issueOtp({ purpose: "reset", channel, destination, userId: user?._id ?? null, ip: meta.ip, decoy: !user });
+  if (isEmail) {
+    return issueOtp({ purpose: "reset", channel: "email", destination: typed, userId: user?._id ?? null, ip: meta.ip, decoy: !user });
+  }
+  // A mobile number: send to that account's email. Sign-up already tells
+  // people a number is taken, so saying none matches reveals nothing new.
+  if (!user?.email) {
+    throw badRequest("We couldn't find an account with an email for this mobile number. Try your email address, or ask your gym to add one.", {
+      fieldErrors: { identifier: "No account email found for this number" },
+    });
+  }
+  return issueOtp({ purpose: "reset", channel: "email", destination: user.email, userId: user._id, ip: meta.ip });
 }
 
 /** Checks the code, sets the new password, signs out every device and signs this one in. */
