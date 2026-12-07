@@ -10,7 +10,10 @@ import { formatDate, formatDateTime } from "@/shared/dates";
 import { formatINR } from "@/shared/money";
 import { hasPermission, inGym } from "@/server/auth/context";
 import { requireStaffContext } from "@/server/auth/page";
+import { listUpiClaims } from "@/server/modules/payments/direct";
 import { gymPayouts } from "@/server/modules/payments/online";
+import { Suspense } from "react";
+import { DirectPaySettings, UpiClaims } from "./direct-pay";
 import { RequestOnline } from "./request-online";
 
 export const metadata: Metadata = { title: "Online payments" };
@@ -18,8 +21,9 @@ export const metadata: Metadata = { title: "Online payments" };
 export default async function OnlinePaymentsPage() {
   const ctx = await requireStaffContext();
   if (!hasPermission(ctx, "payments.view")) return <AccessDenied />;
-  const data = await inGym(ctx, (tx) => gymPayouts(tx, ctx));
-  const { payouts, terms } = data;
+  const [data, claims] = await inGym(ctx, async (tx) => [await gymPayouts(tx, ctx), await listUpiClaims(tx, ctx)] as const);
+  const { payouts, terms, direct } = data;
+  const viaFito = direct.mode === "route" || (direct.mode === "off" && !direct.razorpay && !direct.upi) || data.settlements.length > 0;
   const scheduled = data.settlements.find((s) => s.status === "scheduled");
   const active = payouts?.status === "active";
 
@@ -28,8 +32,30 @@ export default async function OnlinePaymentsPage() {
       <PageHeader
         eyebrow="Payments"
         title="Online payments"
-        description={`Members pay in the FITO app by UPI, card or net banking, once or by autopay. They pay your price plus a ${terms.standardFeePercent}% FITO fee (Razorpay's charges included), and Razorpay pays your full price into your bank on the ${ordinal(terms.settlementDay)} of every month.`}
+        description="Members pay dues and renew from the FITO app, and the money goes to your account."
       />
+
+      <Suspense>
+        <DirectPaySettings
+          canManage={hasPermission(ctx, "gym.manage")}
+          direct={{ ...direct, razorpay: direct.razorpay ? { ...direct.razorpay, connectedAt: direct.razorpay.connectedAt.toISOString() } : null }}
+        />
+      </Suspense>
+
+      {(direct.mode === "upi" || claims.length > 0) && (
+        <UpiClaims
+          canRecord={hasPermission(ctx, "payments.record")}
+          timezone={ctx.gym.timezone}
+          claims={claims.map((c) => ({ ...c, createdAt: c.createdAt.toISOString() }))}
+        />
+      )}
+
+      {viaFito && (
+        <>
+      <h2 className="pt-2 text-[17px] font-bold tracking-[-0.02em]">Payments through FITO</h2>
+      <p className="-mt-4 text-[13px] text-ink-muted">
+        {`The other option: FITO's Razorpay collects with autopay included. Members pay your price plus a ${terms.standardFeePercent}% FITO fee, and Razorpay pays your full price into your bank on the ${ordinal(terms.settlementDay)} of every month. Needs a call with the FITO team for KYC.`}
+      </p>
 
       {data.inTrial && (
         <Card>
@@ -115,6 +141,8 @@ export default async function OnlinePaymentsPage() {
           </Table>
         )}
       </Card>
+        </>
+      )}
 
       {data.recent.length > 0 && (
         <Card>
@@ -141,7 +169,7 @@ export default async function OnlinePaymentsPage() {
                   <TD className="text-ink-muted">{formatDateTime(r.paidAt, ctx.gym.timezone)}</TD>
                   <TD className="tabular text-right">{formatINR(r.amountPaise)}</TD>
                   <TD className="tabular text-right font-medium">{formatINR(r.sharePaise)}</TD>
-                  <TD className="text-ink-muted">{formatDate(r.settleOn)}</TD>
+                  <TD className="text-ink-muted">{r.direct ? "Your Razorpay" : formatDate(r.settleOn)}</TD>
                 </TR>
               ))}
             </TBody>
@@ -150,7 +178,7 @@ export default async function OnlinePaymentsPage() {
       )}
 
       <p className="text-[12.5px] leading-relaxed text-ink-subtle">
-        Refunds of online payments go through FITO support, so the amount is also taken back from your settlement. Cash, UPI-to-your-account and card payments at the desk are
+        Refunds of payments through FITO go through FITO support, so the amount is also taken back from your settlement. Cash, UPI-to-your-account and card payments at the desk are
         unchanged and never pass through FITO.
       </p>
     </div>

@@ -160,6 +160,28 @@ export type GymDoc = Timestamps & {
   exitToken: string | null;
   /** Online payments (Razorpay Route linked account), set by FITO platform admins. */
   payouts?: GymPayouts | null;
+  /** Members pay the gym directly: its own Razorpay account, or its UPI ID. Set by the owner. */
+  directPay?: GymDirectPay | null;
+};
+
+export type GymDirectPay = {
+  /** What members use in the app. null: FITO's Razorpay Route (payouts) if on. */
+  method: "razorpay" | "upi" | null;
+  razorpay: {
+    accountId: string;
+    /** AES-256-GCM, see payments/direct.ts. */
+    accessTokenEnc: string;
+    refreshTokenEnc: string;
+    publicToken: string;
+    expiresAt: Date;
+    mode: "test" | "live";
+    connectedAt: Date;
+    connectedByUserId: string;
+  } | null;
+  upi: { vpa: string; payeeName: string; verifiedName: string | null; setAt: Date; setByUserId: string } | null;
+  /** OAuth "state" while the owner is on Razorpay's sign-in page. */
+  pendingState: { hash: string; userId: string; expiresAt: Date } | null;
+  updatedAt: Date;
 };
 
 export type GymPayouts = {
@@ -818,6 +840,28 @@ export type PartnerReviewDoc = {
  * A member paying online. The gym's share is transferred to its Razorpay
  * linked account and held until `settleOn` (the monthly settlement day).
  */
+/** A member says they paid the gym's UPI ID; staff check their bank app and confirm. */
+export type UpiClaimDoc = {
+  _id: string;
+  gymId: string;
+  memberId: string;
+  userId: string;
+  purpose: "dues" | "renewal";
+  membershipId: string | null;
+  planId: string | null;
+  description: string;
+  amountPaise: number;
+  vpa: string;
+  /** The 12-digit UPI reference (UTR) from the member's UPI app. */
+  utr: string;
+  status: "pending" | "confirmed" | "rejected";
+  paymentId: string | null;
+  decidedByStaffId: string | null;
+  decidedAt: Date | null;
+  rejectReason: string | null;
+  createdAt: Date;
+};
+
 export type OnlineOrderDoc = {
   _id: string;
   gymId: string;
@@ -841,7 +885,8 @@ export type OnlineOrderDoc = {
   gatewayFeePaise?: number | null;
   /** Set when creating the Route transfer failed (autopay); FITO retries from the platform console. */
   transferError?: string | null;
-  gateway: "razorpay" | "fake";
+  /** razorpay_direct: the gym's own Razorpay account (OAuth), no FITO fee or transfer. */
+  gateway: "razorpay" | "fake" | "razorpay_direct";
   gatewayOrderId: string;
   linkedAccountId: string;
   status: "created" | "paid" | "failed";
@@ -920,6 +965,7 @@ export type Docs = {
   partnerReports: PartnerReportDoc;
   partnerCheers: PartnerCheerDoc;
   onlineOrders: OnlineOrderDoc;
+  upiClaims: UpiClaimDoc;
   autopays: AutopayDoc;
   gymTransfers: GymTransferDoc;
   businessPartners: BusinessPartnerDoc;
@@ -976,6 +1022,7 @@ export const COLLECTION_SCOPES: Record<CollectionName, "gym" | "gymUser" | "libr
   partnerReports: "gym",
   partnerCheers: "gym",
   onlineOrders: "gym",
+  upiClaims: "gym",
   autopays: "gym",
   gymTransfers: "global",
   businessPartners: "global",

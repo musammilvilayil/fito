@@ -52,6 +52,9 @@ list with comments.
 | `LOG_LEVEL` | optional | `info` in production. |
 | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` | for online payments | Keys of **FITO's** Razorpay account (Route enabled). Server only. See "Online payments" below. |
 | `RAZORPAY_WEBHOOK_SECRET` | for online payments | The secret you type when creating the Razorpay webhook. |
+| `RAZORPAY_OAUTH_CLIENT_ID` / `RAZORPAY_OAUTH_CLIENT_SECRET` | for "Connect your Razorpay" | From FITO's Razorpay Partners OAuth application. |
+| `RAZORPAY_OAUTH_WEBHOOK_SECRET` | for "Connect your Razorpay" | The secret on the OAuth application's webhook. |
+| `RAZORPAY_OAUTH_MODE` | no | `live` (default) or `test` while Razorpay reviews the application. |
 | `PAYMENTS_PROVIDER` | optional | Leave unset: online payments turn on when the Razorpay keys are present. `off` forces them off. `fake` is for automated tests only; never in production. |
 | `PLATFORM_FEE_PERCENT` | optional | FITO's fee, **added on top** of the gym's price, default `7` (₹500 → member pays ₹535). Razorpay's own fee is paid out of it. |
 | `TRIAL_DAYS` | optional | Free days from a gym's registration with no FITO fee on one-time payments, default `30`. |
@@ -257,6 +260,35 @@ payments for this reason.
 
 Test it in Razorpay **test mode** end to end (one dues payment, one
 renewal, one failed card) before switching to live keys.
+
+## Direct payments to each gym
+
+Owners choose on **Payments → Online payments** how members pay them. Either
+way the money goes straight to the gym, FITO never holds it, and FITO takes
+no fee on it.
+
+**UPI ID (works today, no setup).** The owner enters the gym's UPI ID. FITO
+shows the bank behind the handle and, when FITO's own Razorpay keys are set,
+the account holder's name. Members tap Pay, their UPI app opens with the
+amount filled in (or they scan the QR), and they send back the 12-digit UPI
+reference. Staff tap **Received** after checking their bank app, which
+records the payment and receipt (or creates the renewal).
+
+**Connect your Razorpay (needs Razorpay partner approval once).**
+
+1. In the Razorpay Dashboard, apply to become a Technology Partner
+   (Partners → Get started), then create an OAuth application.
+2. Redirect URL: `https://<your site>/api/v1/payments/direct/razorpay/callback`.
+3. Webhook on the application: `https://<your site>/api/v1/payments/webhook/direct`,
+   events `payment.captured`, `order.paid`, `payment.failed`,
+   `account.app.authorization_revoked`, with a secret.
+4. In Netlify set `RAZORPAY_OAUTH_CLIENT_ID`, `RAZORPAY_OAUTH_CLIENT_SECRET`,
+   `RAZORPAY_OAUTH_WEBHOOK_SECRET` (and `RAZORPAY_OAUTH_MODE=test` until
+   Razorpay approves the app), then redeploy.
+
+Owners then tap **Connect Razorpay**, sign in on Razorpay's page and allow
+FITO. Tokens are stored encrypted with a key derived from the client
+secret, so changing that secret means gyms reconnect once.
 
 ## Turning on AI (Gemini)
 

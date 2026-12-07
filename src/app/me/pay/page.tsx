@@ -17,11 +17,15 @@ export default async function PayPage() {
         <h1 className="font-display text-[32px] font-bold leading-[1.02] tracking-[-0.04em] sm:text-[38px]">Pay online</h1>
         <p className="mt-1 text-sm text-ink-muted">
           {options.enabled
-            ? `Pay ${options.gymName} by UPI, card or net banking. Your receipt appears straight away.`
+            ? options.mode === "upi"
+              ? `Pay ${options.gymName}'s UPI ID from any UPI app. Your receipt appears once the gym confirms it.`
+              : `Pay ${options.gymName} by UPI, card or net banking. Your receipt appears straight away.`
             : `${options.gymName} doesn't take online payments yet. Please pay at the front desk.`}
         </p>
       </div>
       <PayOnline
+        mode={options.mode}
+        upiClaims={options.upiClaims.map((c) => ({ ...c, createdAt: c.createdAt.toISOString() }))}
         enabled={options.enabled}
         feePercent={options.feePercent}
         standardFeePercent={options.standardFeePercent}
