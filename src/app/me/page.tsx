@@ -1,4 +1,4 @@
-import { Boxes, Dumbbell, IndianRupee, Salad, ScanLine, Scale } from "lucide-react";
+import { Boxes, CalendarDays, Dumbbell, IndianRupee, Salad, ScanLine, Scale } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowChip } from "@/components/ui/button";
@@ -66,6 +66,7 @@ export default async function MemberHomePage() {
 
   const actions = [
     { href: "/me/scan", label: "Scan in", icon: ScanLine },
+    { href: "/me/classes", label: "Classes", icon: CalendarDays },
     { href: "/me/nutrition", label: "Log food", icon: Salad },
     { href: "/me/progress?add=1", label: "Weigh in", icon: Scale },
     { href: "/me/equipment", label: "Equipment", icon: Boxes },
@@ -119,7 +120,7 @@ export default async function MemberHomePage() {
         <Stat label="Streak" value={String(attendance.streak)} hint={attendance.streak === 1 ? "day" : "days"} />
       </section>
 
-      <nav aria-label="Shortcuts" className="grid grid-cols-4 gap-2">
+      <nav aria-label="Shortcuts" className="grid grid-cols-5 gap-1">
         {actions.map((a) => (
           <Link key={a.label} href={a.href} className="group flex flex-col items-center gap-1.5 rounded-2xl py-2 text-center">
             <span className="grid size-12 place-items-center rounded-full border border-line bg-surface text-ink transition-colors group-hover:border-lime group-hover:text-lime">

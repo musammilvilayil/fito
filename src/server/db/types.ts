@@ -90,6 +90,47 @@ export type PasswordResetTokenDoc = {
  * code is entered, a single-use proof token is issued (its hash is kept
  * here) and later consumed by sign-up or a password reset.
  */
+/** A weekly class on the gym's timetable (yoga every Monday 7:00, …). */
+export type GymClassDoc = Timestamps & {
+  _id: string;
+  gymId: string;
+  name: string;
+  description: string | null;
+  trainerStaffId: string | null;
+  /** 0 = Monday … 6 = Sunday. */
+  weekday: number;
+  /** Gym-local "HH:MM". */
+  startTime: string;
+  durationMinutes: number;
+  capacity: number;
+  location: string | null;
+  active: boolean;
+};
+
+/** A member's place in one class on one date. */
+export type ClassBookingDoc = {
+  _id: string;
+  gymId: string;
+  classId: string;
+  memberId: string;
+  date: ISODate;
+  status: "booked" | "cancelled";
+  /** member | staff | class_cancelled */
+  cancelledBy: string | null;
+  createdAt: Date;
+  cancelledAt: Date | null;
+};
+
+/** A single date a weekly class doesn't run (holiday, trainer away). */
+export type ClassCancellationDoc = {
+  _id: string;
+  gymId: string;
+  classId: string;
+  date: ISODate;
+  reason: string | null;
+  createdAt: Date;
+};
+
 export type OtpCodeDoc = {
   _id: string;
   purpose: "signup" | "verify" | "reset" | "google";
@@ -889,6 +930,9 @@ export type Docs = {
   passwordResetTokens: PasswordResetTokenDoc;
   rateLimits: RateLimitDoc;
   otpCodes: OtpCodeDoc;
+  gymClasses: GymClassDoc;
+  classBookings: ClassBookingDoc;
+  classCancellations: ClassCancellationDoc;
   gyms: GymDoc;
   gymStaff: GymStaffDoc;
   counters: CounterDoc;
@@ -945,6 +989,9 @@ export const COLLECTION_SCOPES: Record<CollectionName, "gym" | "gymUser" | "libr
   passwordResetTokens: "gym",
   rateLimits: "global",
   otpCodes: "global",
+  gymClasses: "gym",
+  classBookings: "gym",
+  classCancellations: "gym",
   gyms: "global",
   gymStaff: "gym",
   counters: "gym",

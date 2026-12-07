@@ -23,6 +23,7 @@ export function notificationCategory(type: string): NotificationCategory {
     case "payment":
       return "membership";
     case "plan":
+    case "class":
     case "trainer":
     case "nutrition":
       return "workouts";
