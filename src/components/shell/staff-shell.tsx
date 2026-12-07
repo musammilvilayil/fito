@@ -3,6 +3,7 @@
 import {
   ArrowRightLeft,
   BarChart3,
+  CalendarDays,
   Megaphone,
   Check,
   BookOpen,
@@ -46,6 +47,7 @@ const ICONS: Record<NavKey, LucideIcon> = {
   plans: ListChecks,
   transfers: ArrowRightLeft,
   announcements: Megaphone,
+  classes: CalendarDays,
   workouts: Dumbbell,
   exercises: BookOpen,
   equipment: Boxes,

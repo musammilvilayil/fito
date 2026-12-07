@@ -196,8 +196,7 @@ or a scripted AI model, this file says so.
 * **Logo:** the app masks the supplied raster artwork with theme colours; a
   clean vector logo is still needed.
 * **GST:** receipts show the GSTIN, but FITO doesn't calculate tax lines.
-* **No online payments, class bookings or trainer shift timetables.** The
-  assistant says so when asked.
+* **No trainer shift timetables yet.** The assistant says so when asked.
 * **Door QR posters are fixed codes** (a shared photo could be misused;
   replace codes if that happens). One check-in per member per day.
 * **"Inside now" is an estimate** for people who skip the exit scan.

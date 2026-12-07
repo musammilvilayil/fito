@@ -29,6 +29,15 @@ export const INDEXES: Partial<Record<CollectionName, IndexDef[]>> = {
     // Codes live 10 minutes and proofs 30; keep the rows a day for rate limits and support, then drop them.
     { key: { createdAt: 1 }, options: { name: "otp_codes_ttl", expireAfterSeconds: 86_400 } },
   ],
+  gymClasses: [{ key: { gymId: 1, active: 1, weekday: 1, startTime: 1 }, options: { name: "gym_classes_timetable_idx" } }],
+  classBookings: [
+    {
+      key: { gymId: 1, classId: 1, date: 1, memberId: 1 },
+      options: { name: "class_bookings_once_key", unique: true, partialFilterExpression: { status: "booked" } },
+    },
+    { key: { gymId: 1, memberId: 1, date: 1 }, options: { name: "class_bookings_member_idx" } },
+  ],
+  classCancellations: [{ key: { gymId: 1, classId: 1, date: 1 }, options: { name: "class_cancellations_key", unique: true } }],
   sessions: [
     { key: { tokenHash: 1 }, options: { name: "sessions_token_hash_key", unique: true } },
     { key: { userId: 1 }, options: { name: "sessions_user_idx" } },

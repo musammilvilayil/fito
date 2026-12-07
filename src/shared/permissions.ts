@@ -31,6 +31,7 @@ export const PERMISSIONS = [
   "ai.generate",
   "transfers.approve",
   "announcements.manage",
+  "classes.manage",
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
@@ -105,4 +106,5 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   "ai.generate": "Generate AI workout suggestions",
   "transfers.approve": "Approve or decline gym transfers in and out",
   "announcements.manage": "Post and remove gym announcements",
+  "classes.manage": "Set up the class timetable and cancel classes",
 };
