@@ -12,7 +12,7 @@ export default async function ForgotPage() {
   return (
     <AuthCard
       title="Forgot your password?"
-      subtitle="No problem. We'll send a code to your email or mobile number, then you choose a new password."
+      subtitle="No problem. Enter your email or mobile number and we'll email you a code, then you choose a new password."
       footer={
         <>
           Remembered it?{" "}
