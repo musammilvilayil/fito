@@ -195,7 +195,7 @@ or a scripted AI model, this file says so.
 
 * **Logo:** the app masks the supplied raster artwork with theme colours; a
   clean vector logo is still needed.
-* **GST:** receipts show the GSTIN, but FITO doesn't calculate tax lines.
+* **GST:** prices are treated as GST-inclusive with CGST + SGST (same-state members); IGST for out-of-state members isn't split out.
 * **No online payments, class bookings or trainer shift timetables.** The
   assistant says so when asked.
 * **Door QR posters are fixed codes** (a shared photo could be misused;

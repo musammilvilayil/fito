@@ -152,6 +152,8 @@ export type GymDoc = Timestamps & {
   state: string;
   pincode: string | null;
   gstin: string | null;
+  /** GST % included in the gym's prices (needs a GSTIN). Receipts then show the tax. */
+  gstRatePercent?: number;
   timezone: string;
   receiptPrefix: string;
   settings: GymSettings;
@@ -317,6 +319,8 @@ export type PaymentDoc = {
   memberId: string;
   membershipId: string | null;
   refundOfId: string | null;
+  /** GST % included in this amount when it was recorded (0/absent: no tax shown). */
+  gstRatePercent?: number | null;
   kind: "payment" | "refund";
   amountPaise: number;
   method: PaymentMethodValue;

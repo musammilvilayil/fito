@@ -1,4 +1,5 @@
 import "server-only";
+import { gstSplit } from "@/shared/gst";
 import { addDays, addMonths, diffDays, type ISODate } from "@/shared/dates";
 import { requirePermission, type GymContext } from "../../auth/context";
 import { sequential, type Tx } from "../../db/scope";
@@ -102,6 +103,20 @@ export async function getReport(tx: Tx, ctx: GymContext, range: { from?: ISODate
     () => duesTotal(tx, ctx),
   );
 
+  // GST inside the money collected (each receipt split at its own rate, as printed).
+  const taxed = await tx.payments
+    .find({ status: "completed", paidOn: { $gte: from, $lte: to }, gstRatePercent: { $gt: 0 } }, { projection: { amountPaise: 1, kind: 1, gstRatePercent: 1 } })
+    .toArray();
+  const gst = { taxablePaise: 0, cgstPaise: 0, sgstPaise: 0, taxPaise: 0 };
+  for (const t of taxed) {
+    const s = gstSplit(t.amountPaise, t.gstRatePercent ?? 0);
+    const sign = t.kind === "refund" ? -1 : 1;
+    gst.taxablePaise += sign * s.taxablePaise;
+    gst.cgstPaise += sign * s.cgstPaise;
+    gst.sgstPaise += sign * s.sgstPaise;
+    gst.taxPaise += sign * s.taxPaise;
+  }
+
   const collected = money?.collected ?? 0;
   const refunded = money?.refunded ?? 0;
   return {
@@ -117,6 +132,7 @@ export async function getReport(tx: Tx, ctx: GymContext, range: { from?: ISODate
       newInRange,
     },
     revenue: { collected, refunded, net: collected - refunded, outstanding: dues.outstanding, membersWithDues: dues.membersWithDues },
+    gst: taxed.length ? gst : null,
     monthly,
     renewals: { ...renewals, rate: renewals.due > 0 ? renewals.renewed / renewals.due : null, graceDays: RENEWAL_GRACE_DAYS },
     attendance: { total: visits?.total ?? 0, uniqueMembers: visits?.uniqueMembers ?? 0, daily, hourly },

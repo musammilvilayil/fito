@@ -4,6 +4,7 @@ import path from "node:path";
 import fontkit from "@pdf-lib/fontkit";
 import { PDFDocument, rgb, type PDFFont, type PDFPage } from "pdf-lib";
 import { formatDate } from "@/shared/dates";
+import { FITNESS_SAC, gstSplit, halfRateLabel } from "@/shared/gst";
 import { durationLabel } from "@/shared/membership";
 import { formatINR } from "@/shared/money";
 import { formatPhone } from "@/shared/phone";
@@ -43,10 +44,11 @@ export async function renderReceiptPdf(data: ReceiptData, timeZone: string): Pro
 
   const { payment: p, member, membership, gym } = data;
   const isRefund = p.kind === "refund";
+  const gst = gym.gstin && p.gstRatePercent ? gstSplit(p.amountPaise, p.gstRatePercent) : null;
 
   // Header: gym details
   text(gym.name, left, y, { font: bold, size: 18 });
-  text(isRefund ? "REFUND RECEIPT" : "PAYMENT RECEIPT", right, y + 2, { font: bold, size: 11, color: MUTED, align: "right" });
+  text(isRefund ? "REFUND RECEIPT" : gst ? "TAX INVOICE" : "PAYMENT RECEIPT", right, y + 2, { font: bold, size: 11, color: MUTED, align: "right" });
   y -= 18;
   const address = [gym.addressLine, [gym.city, gym.state, gym.pincode].filter(Boolean).join(", ")].filter(Boolean).join(", ");
   if (address) {
@@ -125,6 +127,20 @@ export async function renderReceiptPdf(data: ReceiptData, timeZone: string): Pro
   text(isRefund ? "Amount refunded" : "Amount received", left + 14, y, { color: MUTED });
   text(formatINR(p.amountPaise, { alwaysPaise: true }), right - 14, y - 2, { font: bold, size: 16, align: "right" });
   y -= 52;
+  if (gst) {
+    const rows: [string, number][] = [
+      [`Taxable value (SAC ${FITNESS_SAC})`, gst.taxablePaise],
+      [`CGST @ ${halfRateLabel(gst.ratePercent)}`, gst.cgstPaise],
+      [`SGST @ ${halfRateLabel(gst.ratePercent)}`, gst.sgstPaise],
+    ];
+    for (const [k, v] of rows) {
+      text(k, left + 14, y, { size: 10, color: MUTED });
+      text(formatINR(v, { alwaysPaise: true }), right - 14, y, { size: 10, align: "right" });
+      y -= 15;
+    }
+    text(`${isRefund ? "Refund" : "Amount"} includes GST of ${formatINR(gst.taxPaise, { alwaysPaise: true })} at ${gst.ratePercent}%.`, left + 14, y, { size: 9, color: MUTED });
+    y -= 24;
+  }
   if (!isRefund && data.balance) {
     const due = Math.max(0, data.balance.total - data.balance.paid);
     text(due > 0 ? `Balance due on this membership: ${formatINR(due, { alwaysPaise: true })}` : "This membership is fully paid.", left, y, {

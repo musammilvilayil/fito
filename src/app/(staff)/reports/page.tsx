@@ -58,6 +58,18 @@ export default async function ReportsPage({ searchParams }: PageProps<"/reports"
         <StatCard label="Check-ins" value={r.attendance.total} icon={Activity} hint={`${r.attendance.uniqueMembers} different members`} />
       </div>
 
+      {r.gst && (
+        <Card className="mb-6">
+          <CardHeader title="GST in this period" description="Worked out from each receipt (prices include GST). Give these to your accountant for GSTR-1 and GSTR-3B." />
+          <CardBody className="grid grid-cols-2 gap-4 border-t border-line text-sm sm:grid-cols-4">
+            <Figure label="Taxable value" value={formatINR(r.gst.taxablePaise, { alwaysPaise: true })} />
+            <Figure label="CGST" value={formatINR(r.gst.cgstPaise, { alwaysPaise: true })} />
+            <Figure label="SGST" value={formatINR(r.gst.sgstPaise, { alwaysPaise: true })} />
+            <Figure label="Total GST" value={formatINR(r.gst.taxPaise, { alwaysPaise: true })} strong />
+          </CardBody>
+        </Card>
+      )}
+
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
         <Card>
           <CardHeader title="Revenue by month" description="Last 12 months, net of refunds" />
@@ -93,5 +105,14 @@ export default async function ReportsPage({ searchParams }: PageProps<"/reports"
         </Card>
       </div>
     </>
+  );
+}
+
+function Figure({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
+  return (
+    <div>
+      <div className="text-[12px] text-ink-muted">{label}</div>
+      <div className={strong ? "tabular text-[17px] font-bold" : "tabular text-[15px] font-medium"}>{value}</div>
+    </div>
   );
 }

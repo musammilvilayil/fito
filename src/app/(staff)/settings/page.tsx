@@ -33,6 +33,7 @@ export default async function SettingsPage() {
             state: gym.state,
             pincode: gym.pincode ?? "",
             gstin: gym.gstin ?? "",
+            gstRatePercent: gym.gstRatePercent ?? 0,
             receiptPrefix: gym.receiptPrefix,
           }}
         />

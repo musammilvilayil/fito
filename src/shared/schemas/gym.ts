@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { GST_RATES } from "../gst";
 import { STAFF_ROLES } from "../permissions";
 import { optionalEmailField, optionalPhoneField, optionalText, requiredText } from "./common";
 
@@ -39,12 +40,17 @@ export const gymProfileSchema = z.object({
     .nullable()
     .transform((v) => (v ? v : null))
     .refine((v) => v === null || /^[0-9A-Z]{15}$/.test(v), "GSTIN must be 15 characters"),
+  /** GST already included in the gym's prices. */
+  gstRatePercent: z.coerce
+    .number()
+    .refine((v) => (GST_RATES as readonly number[]).includes(v), "Pick a GST rate")
+    .default(0),
   receiptPrefix: z
     .string()
     .trim()
     .toUpperCase()
     .regex(/^[A-Z0-9]{1,6}$/, "Use 1–6 letters or digits"),
-});
+}).refine((v) => v.gstRatePercent === 0 || v.gstin !== null, { message: "Add your GSTIN first. Only GST-registered gyms can show GST.", path: ["gstRatePercent"] });
 export type GymProfileInput = z.input<typeof gymProfileSchema>;
 
 const hhmm = (label: string) => z.string().trim().regex(/^([01]\d|2[0-3]):[0-5]\d$/, `${label}: use 24-hour time like 05:30`);

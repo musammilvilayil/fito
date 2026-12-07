@@ -42,6 +42,12 @@ function paymentDefaults(): Pick<PaymentDoc, "refundOfId" | "status" | "gateway"
   return { refundOfId: null, status: "completed", gateway: null, gatewayPaymentId: null, voidReason: null, voidedAt: null, voidedByUserId: null, createdAt: new Date() };
 }
 
+/** GST % in the gym's prices right now (0 without a GSTIN). */
+export async function gymGstRate(tx: Tx, ctx: GymContext) {
+  const g = await tx.gyms.findOne({ _id: ctx.gym.id }, { projection: { gstin: 1, gstRatePercent: 1 } });
+  return g?.gstin && g.gstRatePercent ? g.gstRatePercent : null;
+}
+
 /** Inserts a completed payment with the next receipt number. Callers check permissions. */
 export async function insertPayment(
   tx: Tx,
@@ -60,8 +66,10 @@ export async function insertPayment(
   const paidOn = p.paidOn ?? today;
   if (paidOn > today) throw badRequest("Payment date can't be in the future.", { fieldErrors: { paidOn: "Future date" } });
   const paidAt = paidOn === today ? new Date() : zonedTime(paidOn, "12:00", ctx.gym.timezone);
+  const gstRatePercent = await gymGstRate(tx, ctx);
   const row = await tx.payments.insertOne({
     ...paymentDefaults(),
+    gstRatePercent,
     memberId: p.memberId,
     membershipId: p.membershipId,
     kind: "payment",
@@ -134,6 +142,8 @@ export async function refundPayment(tx: Tx, ctx: GymContext, paymentId: string, 
     memberId: original.memberId,
     membershipId: original.membershipId,
     refundOfId: original.id,
+    // A refund gives back tax at the rate it was paid with.
+    gstRatePercent: original.gstRatePercent ?? null,
     kind: "refund",
     amountPaise: input.amount,
     method: input.method,

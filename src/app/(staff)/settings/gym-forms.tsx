@@ -10,6 +10,7 @@ import { Checkbox, Field, FormError, Input, Select } from "@/components/ui/form"
 import { api } from "@/lib/api";
 import { fieldError, useApiForm } from "@/lib/use-api-form";
 import { financialYear } from "@/shared/dates";
+import { GST_RATES } from "@/shared/gst";
 import {
   gymProfileSchema,
   gymSettingsSchema,
@@ -61,6 +62,21 @@ export function GymProfileForm({ initial }: { initial: GymProfileInput }) {
           </Field>
           <Field label="GSTIN" htmlFor="gstin" error={fieldError(errors, "gstin")} hint="Optional. Printed on receipts if set.">
             <Input id="gstin" maxLength={15} {...reg("gstin")} aria-invalid={!!errors.gstin} />
+          </Field>
+          <Field
+            label="GST in your prices"
+            htmlFor="gstRatePercent"
+            error={fieldError(errors, "gstRatePercent")}
+            hint="Your prices stay the same. Receipts become tax invoices showing CGST and SGST. Gyms usually pay 18%."
+          >
+            <Select id="gstRatePercent" {...reg("gstRatePercent")}>
+              <option value={0}>No GST on receipts</option>
+              {GST_RATES.filter((r) => r > 0).map((r) => (
+                <option key={r} value={r}>
+                  {r}% included
+                </option>
+              ))}
+            </Select>
           </Field>
           <Field
             label="Receipt prefix"
